@@ -18,6 +18,7 @@ import {
 } from '@/components/common/form'
 import { Input } from '@/components/common/input'
 import { NumberInput } from '@/components/common/number-input'
+import { Switch } from '@/components/common/switch'
 import { Textarea } from '@/components/common/textarea'
 import { usePayrollSetup } from '@/hooks/use-payroll-setup'
 import { useCreateProjectWorkLog, useUpdateProjectWorkLog } from '@/hooks/use-projects'
@@ -55,6 +56,7 @@ const workLogSchema = z
         const num = Number(value)
         return Number.isFinite(num) && num >= 0
       }, 'Hourly rate must be zero or more'),
+    isRestDay: z.boolean(),
     notes: z.string().optional(),
   })
   .refine((values) => new Date(values.endDatetime) > new Date(values.startDatetime), {
@@ -127,11 +129,14 @@ export function ProjectWorkLogForm({
     resolver: zodResolver(workLogSchema),
     defaultValues: {
       employeeId: workLog?.employeeId ?? '',
-      startDatetime: workLog ? toDatetimeLocal(workLog.startDatetime) : '',
+      startDatetime: workLog
+        ? toDatetimeLocal(workLog.startDatetime)
+        : toDatetimeLocal(new Date().toISOString()),
       endDatetime: workLog ? toDatetimeLocal(workLog.endDatetime) : '',
       workDate: workLog?.workDate ?? '',
       breakMinutes: workLog ? String(workLog.breakMinutes) : '60',
       hourlyRate: workLog?.hourlyRate ?? '0.00',
+      isRestDay: workLog?.isRestDay ?? false,
       notes: workLog?.notes ?? '',
     },
   })
@@ -168,6 +173,7 @@ export function ProjectWorkLogForm({
       workDate: values.workDate,
       breakMinutes: Number(values.breakMinutes),
       hourlyRate: values.hourlyRate,
+      isRestDay: values.isRestDay,
       notes: values.notes || null,
     }
     try {
@@ -295,6 +301,28 @@ export function ProjectWorkLogForm({
               )}
             />
           </div>
+          <FormField
+            control={form.control}
+            name='isRestDay'
+            render={({ field }) => (
+              <FormItem>
+                <div className='flex items-start justify-between gap-4'>
+                  <div className='min-w-0 flex-1 space-y-1'>
+                    <FormLabel>Rest day</FormLabel>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      className='mt-0.5 shrink-0'
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      disabled={isPending}
+                    />
+                  </FormControl>
+                </div>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <FormField
             control={form.control}
             name='notes'
