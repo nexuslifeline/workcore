@@ -108,6 +108,7 @@ const workLogColumns = {
   totalOvertimeHours: projectWorkLogs.totalOvertimeHours,
   totalNightShiftDifferentialHours: projectWorkLogs.totalNightShiftDifferentialHours,
   totalAmount: projectWorkLogs.totalAmount,
+  isRestDay: projectWorkLogs.isRestDay,
   notes: projectWorkLogs.notes,
 }
 
@@ -627,6 +628,7 @@ function mapWorkLog(log: {
   totalOvertimeHours: unknown
   totalNightShiftDifferentialHours: unknown
   totalAmount: unknown
+  isRestDay: boolean
   notes: string | null
 }): ProjectWorkLogListItem {
   return {
@@ -648,6 +650,7 @@ function mapWorkLog(log: {
     totalOvertimeHours: toMoney(log.totalOvertimeHours),
     totalNightShiftDifferentialHours: toMoney(log.totalNightShiftDifferentialHours),
     totalAmount: toMoney(log.totalAmount),
+    isRestDay: Boolean(log.isRestDay),
     notes: log.notes,
   }
 }
@@ -725,6 +728,7 @@ function workLogValues(input: ProjectWorkLogInput) {
     workDate,
     breakMinutes,
     hourlyRate: parseHourlyRate(input.hourlyRate),
+    isRestDay: Boolean(input.isRestDay),
     notes: blankToNull(input.notes),
   }
 }

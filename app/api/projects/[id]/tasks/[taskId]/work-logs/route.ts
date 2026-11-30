@@ -39,6 +39,7 @@ function parseBody(body: Record<string, unknown>) {
       workDate,
       breakMinutes,
       hourlyRate: String(body.hourlyRate),
+      isRestDay: typeof body.isRestDay === 'boolean' ? body.isRestDay : false,
       notes: typeof body.notes === 'string' ? body.notes : null,
     },
   }

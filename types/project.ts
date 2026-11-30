@@ -51,6 +51,7 @@ export type ProjectWorkLogInput = {
   workDate: string
   breakMinutes: number
   hourlyRate: string
+  isRestDay: boolean
   notes?: string | null
 }
 
@@ -73,6 +74,7 @@ export type ProjectWorkLogListItem = {
   totalOvertimeHours: string
   totalNightShiftDifferentialHours: string
   totalAmount: string
+  isRestDay: boolean
   notes: string | null
 }
 
