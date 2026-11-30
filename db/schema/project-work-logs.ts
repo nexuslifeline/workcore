@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+    boolean,
     check,
     date,
     foreignKey,
@@ -53,6 +54,7 @@ export const projectWorkLogs = pgTable(
             scale: 2,
         }).generatedAlwaysAs(nightDifferentialExpression),
         totalAmount: numeric("total_amount", { precision: 14, scale: 2 }).generatedAlwaysAs(amountExpression),
+        isRestDay: boolean("is_rest_day").default(false).notNull(),
         notes: text("notes"),
         createdAt: timestamp("created_at").defaultNow().notNull(),
         updatedAt: timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
