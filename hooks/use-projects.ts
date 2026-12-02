@@ -47,6 +47,7 @@ export function useCreateProject() {
     mutationFn: (input: ProjectCreateInput) => createProject(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
+      queryClient.invalidateQueries({ queryKey: ['projects-infinite'] })
     },
   })
 }

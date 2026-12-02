@@ -19,4 +19,6 @@ export * from "./payroll-setup";
 export * from "./vehicles";
 export * from "./driver-route-logs";
 export * from "./holidays";
+export * from "./pay-periods";
+export * from "./time-logs";
 export * from "./relations";

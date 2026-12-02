@@ -13,7 +13,9 @@ import { invitations } from "./invitations";
 import { organizationUsers } from "./organization-users";
 import { organizations } from "./organizations";
 import { holidays } from "./holidays";
+import { payPeriods } from "./pay-periods";
 import { payrollSetup } from "./payroll-setup";
+import { timeLogs } from "./time-logs";
 import { permissions } from "./permissions";
 import { profiles } from "./profiles";
 import { rolePermissions } from "./role-permissions";
@@ -34,6 +36,7 @@ export const organizationsRelations = relations(organizations, ({ many, one }) =
         references: [payrollSetup.organizationId],
     }),
     holidays: many(holidays),
+    payPeriods: many(payPeriods),
 }));
 
 export const organizationUsersRelations = relations(organizationUsers, ({ one }) => ({
@@ -130,6 +133,7 @@ export const employeesRelations = relations(employees, ({ one, many }) => ({
     workLogs: many(projectWorkLogs),
     driverRouteLogs: many(driverRouteLogs),
     supervisedProjects: many(projects, { relationName: "projectSupervisor" }),
+    timeLogs: many(timeLogs),
 }));
 
 export const vehiclesRelations = relations(vehicles, ({ one, many }) => ({
@@ -173,6 +177,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
     tasks: many(projectTasks),
     expenses: many(projectExpenses),
     workLogs: many(projectWorkLogs),
+    timeLogs: many(timeLogs),
     supervisor: one(employees, {
         fields: [projects.supervisorEmployeeId],
         references: [employees.id],
@@ -197,6 +202,7 @@ export const projectTasksRelations = relations(projectTasks, ({ one, many }) => 
     }),
     assignees: many(projectTaskAssignees),
     workLogs: many(projectWorkLogs),
+    timeLogs: many(timeLogs),
 }));
 
 export const projectTaskAssigneesRelations = relations(projectTaskAssignees, ({ one }) => ({
@@ -222,6 +228,28 @@ export const projectWorkLogsRelations = relations(projectWorkLogs, ({ one }) => 
     employee: one(employees, {
         fields: [projectWorkLogs.employeeId],
         references: [employees.id],
+    }),
+}));
+
+export const payPeriodsRelations = relations(payPeriods, ({ one }) => ({
+    organization: one(organizations, {
+        fields: [payPeriods.organizationId],
+        references: [organizations.id],
+    }),
+}));
+
+export const timeLogsRelations = relations(timeLogs, ({ one }) => ({
+    employee: one(employees, {
+        fields: [timeLogs.employeeId],
+        references: [employees.id],
+    }),
+    project: one(projects, {
+        fields: [timeLogs.projectId],
+        references: [projects.id],
+    }),
+    task: one(projectTasks, {
+        fields: [timeLogs.projectTaskId],
+        references: [projectTasks.id],
     }),
 }));
 

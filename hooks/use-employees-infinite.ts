@@ -65,7 +65,9 @@ export function useEmployeesInfinite(params?: UseEmployeesInfiniteParams) {
     hasNextPage: query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
     isLoading: query.isLoading,
+    isPending: query.isPending,
     isFetching: query.isFetching,
+    error: query.error,
     fetchNextPage: query.fetchNextPage,
   }
 }

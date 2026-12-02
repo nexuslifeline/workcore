@@ -20,6 +20,7 @@ import { NumberInput } from '@/components/common/number-input'
 import { Textarea } from '@/components/common/textarea'
 import { EmployeeSelector } from '@/components/common/employee-selector'
 import { useCreateProject } from '@/hooks/use-projects'
+import type { Project } from '@/types/project'
 
 const projectCreateSchema = z.object({
   supervisorEmployeeId: z.string().min(1, 'Supervisor is required'),
@@ -47,7 +48,13 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
-export function ProjectCreateForm({ onClose }: { onClose: () => void }) {
+export function ProjectCreateForm({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated?: (project: Project) => void
+}) {
   const router = useRouter()
   const createProject = useCreateProject()
   const form = useForm<ProjectCreateValues>({
@@ -76,6 +83,10 @@ export function ProjectCreateForm({ onClose }: { onClose: () => void }) {
       })
       toast.success('Project created')
       onClose()
+      if (onCreated) {
+        onCreated(project)
+        return
+      }
       router.push(`/projects/${project.id}/edit`)
     } catch (error) {
       toast.error(errorMessage(error, 'Failed to create project'))

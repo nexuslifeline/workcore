@@ -33,6 +33,7 @@ export function useCreateEmployee() {
     mutationFn: (input: EmployeeInput) => createEmployee(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['employees'] })
+      queryClient.invalidateQueries({ queryKey: ['employees-infinite'] })
     },
   })
 }

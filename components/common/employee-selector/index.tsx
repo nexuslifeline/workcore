@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useEffect, useState } from 'react'
 import { ChevronDown, Loader2, Plus, X } from 'lucide-react'
 import { Avatar } from '@/components/common/avatar'
+import { Button } from '@/components/common/button'
 import {
   Command,
   CommandEmpty,
@@ -11,10 +12,17 @@ import {
   CommandItem,
 } from '@/components/common/command'
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/common/dialog'
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/common/popover'
+import { EmployeeForm } from '@/features/employees/components/employee-form'
 import { PERMISSIONS } from '@/lib/constants/permission-codes'
 import { useEmployeesInfinite } from '@/hooks/use-employees-infinite'
 import { useHasRolePermissions } from '@/hooks/use-has-role-permissions'
@@ -30,6 +38,9 @@ type EmployeeSelectorProps = {
   placeholder?: string
   /** Pre-loaded employee so the selected value displays before the list loads. */
   initialEmployee?: Pick<Employee, 'id' | 'name' | 'code' | 'imageUrl'> | null
+  /** When true, shows + Add employee in the dropdown footer. */
+  allowCreate?: boolean
+  onEmployeeCreated?: (employee: Employee) => void
 }
 
 export function EmployeeSelector({
@@ -38,8 +49,11 @@ export function EmployeeSelector({
   disabled = false,
   placeholder = 'Add supervisor',
   initialEmployee,
+  allowCreate = false,
+  onEmployeeCreated,
 }: EmployeeSelectorProps) {
   const [open, setOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState<Pick<
     Employee,
@@ -109,6 +123,14 @@ export function EmployeeSelector({
     setSearch('')
   }
 
+  const handleCreated = (employee: Employee) => {
+    setSelectedEmployee(employee)
+    onValueChange(employee.id)
+    onEmployeeCreated?.(employee)
+    setCreateOpen(false)
+    setSearch('')
+  }
+
   const handleClear = (event: React.MouseEvent) => {
     event.stopPropagation()
     onValueChange('')
@@ -119,6 +141,7 @@ export function EmployeeSelector({
   const showListLoading = open && (isLoading || (isFetching && employees.length === 0))
 
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
@@ -217,8 +240,38 @@ export function EmployeeSelector({
               </>
             )}
           </div>
+          {allowCreate && hasEmployeePermission ? (
+            <div className='border-t'>
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-auto w-full justify-start rounded-none px-3 py-3'
+                onClick={() => {
+                  setOpen(false)
+                  setCreateOpen(true)
+                }}
+              >
+                <Plus className='mr-2 h-4 w-4' />
+                Add employee
+              </Button>
+            </div>
+          ) : null}
         </Command>
       </PopoverContent>
     </Popover>
+    {allowCreate ? (
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className='flex h-[min(85vh,720px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl'>
+          <DialogHeader className='px-6 pt-6 pe-12'>
+            <DialogTitle>Add employee</DialogTitle>
+          </DialogHeader>
+          <div className='min-h-0 flex-1'>
+            <EmployeeForm onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    ) : null}
+    </>
   )
 }

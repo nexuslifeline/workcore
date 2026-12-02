@@ -13,6 +13,7 @@ import {
   Shield,
   IdCard,
   FolderKanban,
+  CalendarDays,
   Route,
   Truck,
 } from 'lucide-react'
@@ -63,6 +64,12 @@ export const sidebarData: SidebarData = {
           title: 'Driver route logs',
           url: '/driver-route-logs',
           icon: Route,
+        },
+        {
+          code: PERMISSIONS.TIMESHEETS,
+          title: 'Timesheets',
+          url: '/timesheets',
+          icon: CalendarDays,
         },
       ],
     },

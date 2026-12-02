@@ -85,9 +85,11 @@ function toDateInput(value: string | null | undefined) {
 export function EmployeeForm({
   employee,
   onClose,
+  onCreated,
 }: {
   employee?: Employee
   onClose: () => void
+  onCreated?: (employee: Employee) => void
 }) {
   const createEmployee = useCreateEmployee()
   const updateEmployee = useUpdateEmployee()
@@ -134,8 +136,9 @@ export function EmployeeForm({
         await updateEmployee.mutateAsync({ id: employee.id, input })
         toast.success('Employee updated')
       } else {
-        await createEmployee.mutateAsync(input)
+        const created = await createEmployee.mutateAsync(input)
         toast.success('Employee created')
+        onCreated?.(created)
       }
       onClose()
     } catch (error) {
