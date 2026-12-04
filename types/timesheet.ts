@@ -47,6 +47,7 @@ export type TimeLogSegment = {
   totalHours: string
   regularHours: string
   overtimeHours: string
+  nightDifferentialHours: string
 }
 
 export type TimesheetDay = {

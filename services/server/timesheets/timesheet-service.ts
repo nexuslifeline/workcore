@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, lte, ne, or } from 'drizzle-orm'
 import { employees, payPeriods, projectTasks, projects, timeLogs } from '@/db/schema'
 import { allocateLogs, formatHours, sumFormattedHours } from '@/features/timesheets/allocate-hours'
+import { nightDifferentialHours } from '@/features/timesheets/night-differential'
 import { db } from '@/lib/db'
 import { manilaDate } from '@/lib/dates/manila-date'
 import { getPayrollSetup } from '@/services/server/payroll/payroll-setup-service'
@@ -52,6 +53,7 @@ type RawLog = {
   totalHours: string
   regularHours: string
   overtimeHours: string
+  nightDifferentialHours: string
 }
 
 function blankToNull(value: string | null | undefined): string | null {
@@ -186,11 +188,14 @@ function toPayPeriod(row: typeof payPeriods.$inferSelect): PayPeriod {
   }
 }
 
-async function maxRegularShiftHours(organizationId: string): Promise<number> {
+async function payrollHourRules(organizationId: string) {
   const setup = await getPayrollSetup(organizationId)
   const hours = setup?.maxRegularShiftHours
-  if (typeof hours === 'number' && hours >= 1 && hours <= 24) return hours
-  return 8
+  return {
+    maxRegularShiftHours: typeof hours === 'number' && hours >= 1 && hours <= 24 ? hours : 8,
+    nsdStartTime: setup?.nightShiftDifferentialStartTime ?? '22:00',
+    nsdEndTime: setup?.nightShiftDifferentialEndTime ?? '06:00',
+  }
 }
 
 async function requireEmployee(organizationId: string, employeeId: string) {
@@ -375,9 +380,10 @@ async function logsInRange(
     totalHours: formatHours(Number(row.totalHours ?? 0)),
     regularHours: '0.00',
     overtimeHours: '0.00',
+    nightDifferentialHours: '0.00',
   }))
 
-  const cap = await maxRegularShiftHours(organizationId)
+  const rules = await payrollHourRules(organizationId)
   const split = allocateLogs(
     normalized.map((row) => ({
       id: row.id,
@@ -385,17 +391,26 @@ async function logsInRange(
       clockIn: row.clockIn,
       totalHours: Number(row.totalHours),
     })),
-    cap
+    rules.maxRegularShiftHours
   )
 
   return {
-    maxRegularShiftHours: cap,
+    maxRegularShiftHours: rules.maxRegularShiftHours,
     logs: normalized.map((row) => {
       const hours = split.get(row.id)
       return {
         ...row,
         regularHours: formatHours(hours?.regularHours ?? 0),
         overtimeHours: formatHours(hours?.overtimeHours ?? 0),
+        nightDifferentialHours: formatHours(
+          nightDifferentialHours({
+            clockIn: row.clockIn,
+            clockOut: row.clockOut,
+            paidHours: Number(row.totalHours),
+            nsdStartTime: rules.nsdStartTime,
+            nsdEndTime: rules.nsdEndTime,
+          })
+        ),
       }
     }),
   }
@@ -455,6 +470,7 @@ function toSegment(log: RawLog): TimeLogSegment {
     totalHours: log.totalHours,
     regularHours: log.regularHours,
     overtimeHours: log.overtimeHours,
+    nightDifferentialHours: log.nightDifferentialHours,
   }
 }
 
