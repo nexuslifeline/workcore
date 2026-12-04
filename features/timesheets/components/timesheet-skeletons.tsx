@@ -68,29 +68,66 @@ export function TimecardBodySkeleton() {
         ))}
       </div>
       <Skeleton className='h-4 w-full max-w-2xl' />
-      {Array.from({ length: 2 }).map((_, index) => (
-        <section key={index} className='overflow-hidden rounded-xl border'>
-          <header className='flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-3'>
-            <Skeleton className='h-5 w-36' />
-            <Skeleton className='h-4 w-64 max-w-full' />
-          </header>
-          <div className='grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]'>
-            <div className='grid gap-2'>
-              <Skeleton className='h-4 w-48 max-w-full' />
-              <Skeleton className='h-3 w-24' />
-            </div>
-            <div className='grid gap-2'>
-              <Skeleton className='h-4 w-36' />
-              <Skeleton className='h-3 w-24' />
-              <Skeleton className='h-3 w-52 max-w-full' />
-            </div>
-            <div className='flex gap-1'>
-              <Skeleton className='h-8 w-8' />
-              <Skeleton className='h-8 w-8' />
-            </div>
-          </div>
-        </section>
-      ))}
+      <div className='overflow-hidden rounded-xl border'>
+        <div className='grid grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1.4fr)_4.5rem_4.5rem_4.5rem_3rem_2.5rem_2.5rem] items-center gap-3 border-b bg-muted/40 px-3 py-3'>
+          <Skeleton className='h-4 w-10' />
+          <Skeleton className='h-4 w-16' />
+          <Skeleton className='h-4 w-20' />
+          <Skeleton className='h-4 w-10' />
+          <Skeleton className='h-4 w-14' />
+          <Skeleton className='h-4 w-14' />
+          <Skeleton className='h-4 w-8' />
+          <Skeleton className='h-4 w-8' />
+          <span />
+        </div>
+        <TimecardRowSkeleton showDate divider='light' />
+        <TimecardRowSkeleton divider='strong' />
+        <TimecardRowSkeleton showDate divider='strong' />
+      </div>
+    </div>
+  )
+}
+
+function TimecardRowSkeleton({
+  showDate = false,
+  divider,
+}: {
+  showDate?: boolean
+  divider: 'light' | 'strong'
+}) {
+  return (
+    <div
+      className={
+        divider === 'strong'
+          ? 'grid grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1.4fr)_4.5rem_4.5rem_4.5rem_3rem_2.5rem_2.5rem] items-center gap-3 border-b-2 px-3 py-3 last:border-b-0'
+          : 'grid grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1.4fr)_4.5rem_4.5rem_4.5rem_3rem_2.5rem_2.5rem] items-center gap-3 border-b border-border/40 px-3 py-3'
+      }
+    >
+      {showDate ? (
+        <span className='flex items-center gap-2'>
+          <Skeleton className='h-5 w-10' />
+          <Skeleton className='h-4 w-20' />
+        </span>
+      ) : (
+        <span />
+      )}
+      <span className='grid gap-1.5'>
+        <Skeleton className='h-4 w-32 max-w-full' />
+        <Skeleton className='h-3 w-24' />
+      </span>
+      <span className='flex items-center gap-2'>
+        <Skeleton className='h-4 w-16' />
+        <Skeleton className='h-4 w-8' />
+        <Skeleton className='h-4 w-10' />
+        <Skeleton className='h-4 w-8' />
+        <Skeleton className='h-4 w-16' />
+      </span>
+      <Skeleton className='h-4 w-6' />
+      <Skeleton className='h-4 w-8' />
+      <Skeleton className='h-4 w-8' />
+      <Skeleton className='h-4 w-8' />
+      <Skeleton className='h-8 w-8' />
+      <Skeleton className='h-8 w-8' />
     </div>
   )
 }

@@ -8,6 +8,14 @@ export function formatWorkDate(value: string) {
   return format(parseISO(value), 'EEE d MMM yyyy')
 }
 
+export function formatDayBadge(value: string) {
+  return format(parseISO(value), 'EEE')
+}
+
+export function formatWorkDateLabel(value: string) {
+  return format(parseISO(value), 'd MMM yyyy')
+}
+
 export function formatClock(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
