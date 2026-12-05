@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, gte, ilike, lte, ne, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from 'drizzle-orm'
 import { employees, payPeriods, projectTasks, projects, timeLogs } from '@/db/schema'
 import { allocateLogs, formatHours, sumFormattedHours } from '@/features/timesheets/allocate-hours'
+import { isPayPeriodMonth, isPayPeriodStatus } from '@/features/timesheets/pay-period'
+import { payPeriodStatuses } from '@/types/timesheet'
 import { nightDifferentialHours } from '@/features/timesheets/night-differential'
 import { db } from '@/lib/db'
 import { manilaDate } from '@/lib/dates/manila-date'
@@ -168,11 +170,34 @@ function rethrowTimesheetDbError(error: unknown): never {
     if (pg.constraint.includes('end_date') || pg.constraint.includes('end_on_or_after')) {
       throw new TimesheetInputError('End date must be on or after the start date')
     }
+    if (pg.constraint.includes('year')) {
+      throw new TimesheetInputError('Year must be between 2000 and 2100')
+    }
     if (pg.constraint.includes('hourly_rate')) {
       throw new TimesheetInputError('Hourly rate must be zero or more')
     }
   }
   throw error
+}
+
+function periodColumns(input: PayPeriodInput) {
+  const startDate = parseDateOnly(input.startDate, 'Start date')
+  const endDate = parseDateOnly(input.endDate, 'End date')
+  if (endDate < startDate) {
+    throw new TimesheetInputError('End date must be on or after the start date')
+  }
+  if (!isPayPeriodMonth(input.month)) throw new TimesheetInputError('Month is required')
+  if (!Number.isInteger(input.year) || input.year < 2000 || input.year > 2100) {
+    throw new TimesheetInputError('Year must be between 2000 and 2100')
+  }
+  if (!isPayPeriodStatus(input.status)) throw new TimesheetInputError('Status is required')
+  return {
+    startDate,
+    endDate,
+    month: input.month,
+    year: input.year,
+    status: input.status,
+  }
 }
 
 function toPayPeriod(row: typeof payPeriods.$inferSelect): PayPeriod {
@@ -181,6 +206,9 @@ function toPayPeriod(row: typeof payPeriods.$inferSelect): PayPeriod {
     organizationId: row.organizationId,
     startDate: asDateOnly(row.startDate),
     endDate: asDateOnly(row.endDate),
+    month: row.month,
+    year: row.year,
+    status: row.status,
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     createdAt: asIso(row.createdAt),
@@ -250,6 +278,46 @@ export async function listPayPeriods(organizationId: string): Promise<PayPeriod[
   return rows.map(toPayPeriod)
 }
 
+export async function listPayPeriodsPage(params: {
+  organizationId: string
+  page: number
+  pageSize: number
+  search?: string
+  statuses?: string[]
+}) {
+  const conditions = [eq(payPeriods.organizationId, params.organizationId)]
+  const statuses = (params.statuses ?? []).filter(isPayPeriodStatus)
+  if (statuses.length > 0 && statuses.length < payPeriodStatuses.length) {
+    conditions.push(inArray(payPeriods.status, statuses))
+  }
+  const search = params.search?.trim()
+  if (search) {
+    const term = `%${search}%`
+    conditions.push(
+      or(
+        ilike(sql`${payPeriods.month}::text`, term),
+        ilike(sql`${payPeriods.year}::text`, term),
+        ilike(sql`${payPeriods.month}::text || ' ' || ${payPeriods.year}::text`, term),
+        ilike(sql`${payPeriods.startDate}::text`, term),
+        ilike(sql`${payPeriods.endDate}::text`, term)
+      )!
+    )
+  }
+  const where = and(...conditions)
+  const pageSize = Math.min(Math.max(params.pageSize, 1), 100)
+  const page = Math.max(params.page, 1)
+  const [totalRow] = await db.select({ total: count() }).from(payPeriods).where(where)
+  const total = totalRow?.total ?? 0
+  const rows = await db
+    .select()
+    .from(payPeriods)
+    .where(where)
+    .orderBy(desc(payPeriods.startDate), desc(payPeriods.endDate))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
+  return { periods: rows.map(toPayPeriod), total }
+}
+
 export async function getPayPeriod(organizationId: string, id: string): Promise<PayPeriod | null> {
   const [row] = await db
     .select()
@@ -264,18 +332,13 @@ export async function createPayPeriod(
   userId: string,
   input: PayPeriodInput
 ): Promise<PayPeriod> {
-  const startDate = parseDateOnly(input.startDate, 'Start date')
-  const endDate = parseDateOnly(input.endDate, 'End date')
-  if (endDate < startDate) {
-    throw new TimesheetInputError('End date must be on or after the start date')
-  }
+  const columns = periodColumns(input)
   try {
     const [row] = await db
       .insert(payPeriods)
       .values({
         organizationId,
-        startDate,
-        endDate,
+        ...columns,
         createdBy: userId,
         updatedBy: userId,
       })
@@ -294,21 +357,32 @@ export async function updatePayPeriod(
 ): Promise<PayPeriod | null> {
   const existing = await getPayPeriod(organizationId, id)
   if (!existing) return null
-  const startDate = parseDateOnly(input.startDate, 'Start date')
-  const endDate = parseDateOnly(input.endDate, 'End date')
-  if (endDate < startDate) {
-    throw new TimesheetInputError('End date must be on or after the start date')
-  }
+  const columns = periodColumns(input)
   try {
     const [row] = await db
       .update(payPeriods)
-      .set({ startDate, endDate, updatedBy: userId, updatedAt: new Date() })
+      .set({ ...columns, updatedBy: userId, updatedAt: new Date() })
       .where(and(eq(payPeriods.id, id), eq(payPeriods.organizationId, organizationId)))
       .returning()
     return row ? toPayPeriod(row) : null
   } catch (error) {
     rethrowTimesheetDbError(error)
   }
+}
+
+export async function updatePayPeriodStatus(
+  organizationId: string,
+  userId: string,
+  id: string,
+  status: string
+): Promise<PayPeriod | null> {
+  if (!isPayPeriodStatus(status)) throw new TimesheetInputError('Status is required')
+  const [row] = await db
+    .update(payPeriods)
+    .set({ status, updatedBy: userId, updatedAt: new Date() })
+    .where(and(eq(payPeriods.id, id), eq(payPeriods.organizationId, organizationId)))
+    .returning()
+  return row ? toPayPeriod(row) : null
 }
 
 export async function deletePayPeriod(organizationId: string, id: string): Promise<boolean> {

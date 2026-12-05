@@ -17,6 +17,15 @@ export async function authorizeTimesheet(request: Request) {
   return ctx
 }
 
+export async function authorizePayPeriod(request: Request) {
+  const ctx = validateRequestContext(await resolveRequestContext(request))
+  validatePermissions(await resolvePermissions(ctx), [
+    PERMISSIONS.TIMESHEETS,
+    PERMISSIONS.SETTINGS_PAYROLL,
+  ])
+  return ctx
+}
+
 export function timesheetErrorResponse(error: unknown, fallback: string) {
   if (error instanceof NextResponse) return error
   if (error instanceof TimesheetInputError || error instanceof TimesheetConflictError) {

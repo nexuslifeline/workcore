@@ -1,8 +1,32 @@
+export const payPeriodMonths = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+] as const
+
+export type PayPeriodMonth = (typeof payPeriodMonths)[number]
+
+export const payPeriodStatuses = ['active', 'inactive', 'closed'] as const
+
+export type PayPeriodStatus = (typeof payPeriodStatuses)[number]
+
 export type PayPeriod = {
   id: string
   organizationId: string
   startDate: string
   endDate: string
+  month: PayPeriodMonth
+  year: number
+  status: PayPeriodStatus
   createdBy: string | null
   updatedBy: string | null
   createdAt: string
@@ -12,6 +36,9 @@ export type PayPeriod = {
 export type PayPeriodInput = {
   startDate: string
   endDate: string
+  month: PayPeriodMonth
+  year: number
+  status: PayPeriodStatus
 }
 
 export type TimesheetEmployeeSummary = {

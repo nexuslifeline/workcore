@@ -5,20 +5,24 @@ import {
   deletePayPeriod,
   deleteTimeLog,
   getEmployeeTimecard,
+  getPayPeriod,
+  getPayPeriodPage,
   getPayPeriods,
   getTimesheetEmployees,
   getTimesheetProjects,
   getTimesheetSummary,
   getTimesheetTasks,
   updatePayPeriod,
+  updatePayPeriodStatus,
   updateTimeLog,
 } from '@/services/client/timesheets/timesheet-service'
-import type { PayPeriodInput, TimeLogInput } from '@/types/timesheet'
+import type { PayPeriodInput, PayPeriodStatus, TimeLogInput } from '@/types/timesheet'
 
 function useInvalidateTimesheets() {
   const queryClient = useQueryClient()
   return () => {
     queryClient.invalidateQueries({ queryKey: ['pay-periods'] })
+    queryClient.invalidateQueries({ queryKey: ['pay-period'] })
     queryClient.invalidateQueries({ queryKey: ['timesheet-summary'] })
     queryClient.invalidateQueries({ queryKey: ['timesheet-timecard'] })
   }
@@ -28,6 +32,26 @@ export function usePayPeriods() {
   return useQuery({
     queryKey: ['pay-periods'],
     queryFn: getPayPeriods,
+  })
+}
+
+export function usePayPeriodPage(params?: {
+  page?: number
+  pageSize?: number
+  search?: string
+  status?: string[]
+}) {
+  return useQuery({
+    queryKey: ['pay-periods', 'page', params],
+    queryFn: () => getPayPeriodPage(params),
+  })
+}
+
+export function usePayPeriod(id: string) {
+  return useQuery({
+    queryKey: ['pay-period', id],
+    queryFn: () => getPayPeriod(id),
+    enabled: Boolean(id),
   })
 }
 
@@ -83,6 +107,15 @@ export function useUpdatePayPeriod() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: PayPeriodInput }) =>
       updatePayPeriod(id, input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdatePayPeriodStatus() {
+  const invalidate = useInvalidateTimesheets()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: PayPeriodStatus }) =>
+      updatePayPeriodStatus(id, status),
     onSuccess: invalidate,
   })
 }

@@ -62,3 +62,24 @@ export const holidayTypeEnum = pgEnum("holiday_type", [
     "regular_holiday",
     "special_holiday",
 ]);
+
+export const payPeriodMonthEnum = pgEnum("pay_period_month", [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+]);
+
+export const payPeriodStatusEnum = pgEnum("pay_period_status", [
+    "active",
+    "inactive",
+    "closed",
+]);

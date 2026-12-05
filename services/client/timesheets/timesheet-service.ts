@@ -3,6 +3,7 @@ import type {
   EmployeeTimecard,
   PayPeriod,
   PayPeriodInput,
+  PayPeriodStatus,
   TimeLogInput,
   TimesheetEmployeeOption,
   TimesheetProjectOption,
@@ -23,6 +24,37 @@ export async function getPayPeriods(): Promise<PayPeriod[]> {
   return data.periods
 }
 
+type PayPeriodPage = {
+  periods: PayPeriod[]
+  pagination: {
+    page: number
+    pageSize: number
+    total: number
+    totalPages: number
+  }
+}
+
+export async function getPayPeriodPage(params?: {
+  page?: number
+  pageSize?: number
+  search?: string
+  status?: string[]
+}): Promise<PayPeriodPage> {
+  const searchParams = new URLSearchParams()
+  searchParams.set('page', String(params?.page ?? 1))
+  const pageSize = params?.pageSize ?? 10
+  if (pageSize !== 10) searchParams.set('pageSize', String(pageSize))
+  if (params?.search) searchParams.set('search', params.search)
+  params?.status?.filter(Boolean).forEach((value) => searchParams.append('status', value))
+  const { data } = await api.get<PayPeriodPage>(`/pay-periods?${searchParams.toString()}`)
+  return data
+}
+
+export async function getPayPeriod(id: string): Promise<PayPeriod> {
+  const { data } = await api.get<{ period: PayPeriod }>(`/pay-periods/${id}`)
+  return data.period
+}
+
 export async function createPayPeriod(input: PayPeriodInput): Promise<PayPeriod> {
   try {
     const { data } = await api.post<{ period: PayPeriod }>('/pay-periods', input, {
@@ -39,6 +71,19 @@ export async function updatePayPeriod(id: string, input: PayPeriodInput): Promis
     const { data } = await api.patch<{ period: PayPeriod }>(`/pay-periods/${id}`, input, {
       skipErrorToast: true,
     })
+    return data.period
+  } catch (error) {
+    throw apiError(error, 'Failed to update pay period')
+  }
+}
+
+export async function updatePayPeriodStatus(id: string, status: PayPeriodStatus): Promise<PayPeriod> {
+  try {
+    const { data } = await api.patch<{ period: PayPeriod }>(
+      `/pay-periods/${id}`,
+      { status },
+      { skipErrorToast: true }
+    )
     return data.period
   } catch (error) {
     throw apiError(error, 'Failed to update pay period')

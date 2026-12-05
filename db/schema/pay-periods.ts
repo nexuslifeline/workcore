@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
 import { authUsers } from "./auth-users";
+import { payPeriodMonthEnum, payPeriodStatusEnum } from "./enums";
 import { organizations } from "./organizations";
 
 export const payPeriods = pgTable(
@@ -12,6 +13,9 @@ export const payPeriods = pgTable(
             .references(() => organizations.id, { onDelete: "cascade" }),
         startDate: date("start_date").notNull(),
         endDate: date("end_date").notNull(),
+        month: payPeriodMonthEnum("month").notNull(),
+        year: integer("year").notNull(),
+        status: payPeriodStatusEnum("status").default("active").notNull(),
         createdBy: uuid("created_by").references(() => authUsers.id, { onDelete: "set null" }),
         updatedBy: uuid("updated_by").references(() => authUsers.id, { onDelete: "set null" }),
         createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -25,6 +29,10 @@ export const payPeriods = pgTable(
         endOnOrAfterStart: check(
             "pay_periods_end_on_or_after_start",
             sql`${t.endDate} >= ${t.startDate}`
+        ),
+        yearRange: check(
+            "pay_periods_year_range",
+            sql`${t.year} >= 2000 AND ${t.year} <= 2100`
         ),
     })
 );
