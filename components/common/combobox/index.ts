@@ -1,5 +1,6 @@
 export { CurrencyCombobox } from './currency-combobox'
 export { EmployeeCombobox } from './employee-combobox'
+export { PayPeriodCombobox } from './pay-period-combobox'
 export { ProjectCombobox } from './project-combobox'
 export { ProjectTaskCombobox } from './project-task-combobox'
 export { RoleCombobox } from './role-combobox'

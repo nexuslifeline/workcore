@@ -6,22 +6,15 @@ import { Plus } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Avatar } from '@/components/common/avatar'
 import { Button } from '@/components/common/button'
+import { PayPeriodCombobox } from '@/components/common/combobox/pay-period-combobox'
 import { Input } from '@/components/common/input'
 import { PageHeader } from '@/components/common/page-header'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/common/select'
 import { SlidePanel } from '@/components/common/slide-panel'
 import { usePayPeriods, useTimesheetSummary } from '@/hooks/use-timesheets'
 import { DayStrip } from './components/day-strip'
 import { PayPeriodForm } from './components/pay-period-form'
 import { TimeLogForm } from './components/time-log-form'
 import { TimesheetBodySkeleton, TimesheetFiltersSkeleton } from './components/timesheet-skeletons'
-import { formatPeriodDate } from './format'
 
 export function Timesheets() {
   const router = useRouter()
@@ -31,17 +24,25 @@ export function Timesheets() {
   const periods = usePayPeriods()
   const summary = useTimesheetSummary(periodId)
   const [search, setSearch] = useState('')
-  const [periodPanel, setPeriodPanel] = useState<'new' | 'edit' | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
 
   useEffect(() => {
     const list = periods.data
-    if (!list || list.length === 0) return
-    if (periodId && list.some((period) => period.id === periodId)) return
+    if (!list) return
+    const active = list.filter((period) => period.status === 'active')
+    if (periodId && active.some((period) => period.id === periodId)) return
+    const params = new URLSearchParams(searchParams.toString())
+    if (active.length === 0) {
+      if (!periodId) return
+      params.delete('period')
+      const next = params.toString()
+      router.replace(next ? `${pathname}?${next}` : pathname)
+      return
+    }
     const today = format(new Date(), 'yyyy-MM-dd')
     const current =
-      list.find((period) => period.startDate <= today && period.endDate >= today) ?? list[0]
-    const params = new URLSearchParams(searchParams.toString())
+      active.find((period) => period.startDate <= today && period.endDate >= today) ?? active[0]
     params.set('period', current.id)
     router.replace(`${pathname}?${params.toString()}`)
   }, [pathname, periodId, periods.data, router, searchParams])
@@ -52,7 +53,8 @@ export function Timesheets() {
     router.replace(`${pathname}?${params.toString()}`)
   }
 
-  const period = periods.data?.find((item) => item.id === periodId) ?? null
+  const period =
+    periods.data?.find((item) => item.id === periodId && item.status === 'active') ?? null
   const query = search.trim().toLowerCase()
   const employees = (summary.data?.employees ?? []).filter((employee) => {
     if (!query) return true
@@ -67,16 +69,11 @@ export function Timesheets() {
         title='Time & Attendance'
         description='Employee hours for a pay period. One work date can include more than one project.'
         actions={
-          <div className='flex flex-wrap gap-2'>
-            <Button variant='outline' onClick={() => setPeriodPanel('new')}>
-              Add pay period
+          period ? (
+            <Button onClick={() => setLogOpen(true)}>
+              <span>Add time log</span> <Plus size={18} />
             </Button>
-            {period && (
-              <Button onClick={() => setLogOpen(true)}>
-                <span>Add time log</span> <Plus size={18} />
-              </Button>
-            )}
-          </div>
+          ) : undefined
         }
       />
 
@@ -87,38 +84,26 @@ export function Timesheets() {
         </div>
       ) : periods.isError ? (
         <p className='text-sm text-destructive'>Pay periods could not be loaded.</p>
-      ) : !periods.data?.length ? (
-        <div className='rounded-xl border border-dashed px-6 py-10 text-center'>
-          <p className='text-sm text-muted-foreground'>
-            Add a pay period before recording time logs.
-          </p>
-          <Button className='mt-4' onClick={() => setPeriodPanel('new')}>
-            Add pay period
-          </Button>
-        </div>
       ) : (
         <div className='grid gap-4'>
           <div className='flex flex-wrap items-center gap-2'>
-            <Select value={periodId || undefined} onValueChange={selectPeriod}>
-              <SelectTrigger className='w-full sm:w-72'>
-                <SelectValue placeholder='Pay period' />
-              </SelectTrigger>
-              <SelectContent>
-                {periods.data.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {formatPeriodDate(item.startDate)} – {formatPeriodDate(item.endDate)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className='w-full sm:w-72'>
+              <PayPeriodCombobox value={periodId} onValueChange={selectPeriod} />
+            </div>
             {period && (
-              <Button variant='outline' onClick={() => setPeriodPanel('edit')}>
+              <Button variant='outline' onClick={() => setEditOpen(true)}>
                 Edit period
               </Button>
             )}
           </div>
 
-          {summary.isError ? (
+          {!period ? (
+            <div className='rounded-xl border border-dashed px-6 py-10 text-center'>
+              <p className='text-sm text-muted-foreground'>
+                Add a pay period before recording time logs.
+              </p>
+            </div>
+          ) : summary.isError ? (
             <p className='text-sm text-destructive'>This pay period could not be loaded.</p>
           ) : !summary.data ? (
             <TimesheetBodySkeleton />
@@ -199,17 +184,17 @@ export function Timesheets() {
       )}
 
       <SlidePanel
-        open={periodPanel !== null}
-        onOpenChange={(open) => {
-          if (!open) setPeriodPanel(null)
-        }}
-        title={periodPanel === 'edit' ? 'Edit pay period' : 'Add pay period'}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        title='Edit pay period'
         showDefaultActions={false}
+        className='w-full sm:max-w-xl'
+        contentClassName='flex flex-col overflow-hidden p-0 min-h-0'
       >
-        {periodPanel && (
+        {editOpen && period && (
           <PayPeriodForm
-            period={periodPanel === 'edit' ? period : null}
-            onClose={() => setPeriodPanel(null)}
+            period={period}
+            onClose={() => setEditOpen(false)}
             onSaved={(saved) => selectPeriod(saved.id)}
           />
         )}
