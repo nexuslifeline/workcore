@@ -11,6 +11,7 @@ import {
   Globe2,
   Banknote,
   CalendarDays,
+  CalendarRange,
 } from 'lucide-react'
 import type { JSX } from 'react'
 import { PERMISSIONS } from '@/lib/constants/permission-codes'
@@ -69,6 +70,12 @@ export const payrollSidebarItems: SidebarNavItem[] = [
     title: 'Payroll',
     href: '/settings/payroll',
     icon: <Banknote size={18} />,
+  },
+  {
+    code: PERMISSIONS.SETTINGS_PAYROLL,
+    title: 'Pay Period',
+    href: '/settings/payroll/pay-periods',
+    icon: <CalendarRange size={18} />,
   },
   {
     code: PERMISSIONS.SETTINGS_PAYROLL,
