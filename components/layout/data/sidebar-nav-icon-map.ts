@@ -3,6 +3,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   CalendarDays,
+  CalendarRange,
   AudioWaveform,
   Banknote,
   Book,
@@ -77,6 +78,7 @@ export const SIDEBAR_NAV_ICON_ENTRIES = [
   ['ArrowDownCircle', ArrowDownCircle],
   ['ArrowUpCircle', ArrowUpCircle],
   ['CalendarDays', CalendarDays],
+  ['CalendarRange', CalendarRange],
 ] as const satisfies readonly (readonly [string, LucideIcon])[]
 
 export type SidebarNavIconKey = (typeof SIDEBAR_NAV_ICON_ENTRIES)[number][0]

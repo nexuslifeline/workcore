@@ -58,6 +58,26 @@ export type TimesheetSummary = {
   employees: TimesheetEmployeeSummary[]
 }
 
+export type TimesheetRangeLog = TimeLogSegment & {
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  employeeImageUrl: string | null
+}
+
+export type TimesheetRangeDay = {
+  workDate: string
+  logs: TimesheetRangeLog[]
+}
+
+export type TimesheetRangeSummary = {
+  startDate: string
+  endDate: string
+  maxRegularShiftHours: number
+  loggedDates: string[]
+  days: TimesheetRangeDay[]
+}
+
 export type TimeLogSegment = {
   id: string
   workDate: string

@@ -14,6 +14,7 @@ import {
   IdCard,
   FolderKanban,
   CalendarDays,
+  CalendarRange,
   Route,
   Truck,
 } from 'lucide-react'
@@ -70,6 +71,12 @@ export const sidebarData: SidebarData = {
           title: 'Timesheets',
           url: '/timesheets',
           icon: CalendarDays,
+        },
+        {
+          code: PERMISSIONS.TIMESHEETS,
+          title: 'Timesheets v2',
+          url: '/timesheets/v2',
+          icon: CalendarRange,
         },
       ],
     },

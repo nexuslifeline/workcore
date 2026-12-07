@@ -4,6 +4,10 @@ export function formatPeriodDate(value: string) {
   return format(parseISO(value), 'd MMM yyyy')
 }
 
+export function formatRangeDate(value: string) {
+  return format(parseISO(value), 'dd MMM yyyy')
+}
+
 export function formatWorkDate(value: string) {
   return format(parseISO(value), 'EEE d MMM yyyy')
 }

@@ -10,6 +10,7 @@ import {
   getPayPeriods,
   getTimesheetEmployees,
   getTimesheetProjects,
+  getTimesheetRange,
   getTimesheetSummary,
   getTimesheetTasks,
   updatePayPeriod,
@@ -24,6 +25,7 @@ function useInvalidateTimesheets() {
     queryClient.invalidateQueries({ queryKey: ['pay-periods'] })
     queryClient.invalidateQueries({ queryKey: ['pay-period'] })
     queryClient.invalidateQueries({ queryKey: ['timesheet-summary'] })
+    queryClient.invalidateQueries({ queryKey: ['timesheet-range'] })
     queryClient.invalidateQueries({ queryKey: ['timesheet-timecard'] })
   }
 }
@@ -60,6 +62,14 @@ export function useTimesheetSummary(periodId: string) {
     queryKey: ['timesheet-summary', periodId],
     queryFn: () => getTimesheetSummary(periodId),
     enabled: Boolean(periodId),
+  })
+}
+
+export function useTimesheetRange(from: string, to: string) {
+  return useQuery({
+    queryKey: ['timesheet-range', from, to],
+    queryFn: () => getTimesheetRange(from, to),
+    enabled: Boolean(from && to),
   })
 }
 

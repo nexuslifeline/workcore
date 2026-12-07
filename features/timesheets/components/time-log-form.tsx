@@ -112,17 +112,23 @@ function defaultWorkDate(period: PayPeriod) {
 export function TimeLogForm({
   period,
   employeeId,
+  workDate: defaultWorkDateValue,
   log,
   onClose,
 }: {
-  period: PayPeriod
+  period?: PayPeriod
   employeeId?: string
+  /** Work date for a new log when there is no pay period. */
+  workDate?: string
   log: TimeLogSegment | null
   onClose: () => void
 }) {
   const createLog = useCreateTimeLog()
   const updateLog = useUpdateTimeLog()
-  const initialWorkDate = log?.workDate ?? defaultWorkDate(period)
+  const initialWorkDate =
+    log?.workDate ??
+    defaultWorkDateValue ??
+    (period ? defaultWorkDate(period) : manilaDate(new Date()))
   const form = useForm<TimeLogValues>({
     resolver: zodResolver(timeLogSchema),
     defaultValues: {

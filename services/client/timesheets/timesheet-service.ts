@@ -7,6 +7,7 @@ import type {
   TimeLogInput,
   TimesheetEmployeeOption,
   TimesheetProjectOption,
+  TimesheetRangeSummary,
   TimesheetSummary,
   TimesheetTaskOption,
 } from '@/types/timesheet'
@@ -100,6 +101,12 @@ export async function deletePayPeriod(id: string): Promise<void> {
 
 export async function getTimesheetSummary(periodId: string): Promise<TimesheetSummary> {
   const { data } = await api.get<TimesheetSummary>(`/pay-periods/${periodId}/summary`)
+  return data
+}
+
+export async function getTimesheetRange(from: string, to: string): Promise<TimesheetRangeSummary> {
+  const params = new URLSearchParams({ from, to })
+  const { data } = await api.get<TimesheetRangeSummary>(`/timesheets/range?${params.toString()}`)
   return data
 }
 

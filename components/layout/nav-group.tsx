@@ -31,6 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../common/dropdown-menu'
+import { sidebarData } from './data/sidebar-data'
 import {
   type NavCollapsible,
   type NavItem,
@@ -284,16 +285,39 @@ function SidebarMenuCollapsedDropdown({
   )
 }
 
+function collectNavUrls(
+  items: { url?: string; items?: { url?: string; items?: { url?: string }[] }[] }[]
+): string[] {
+  const urls: string[] = []
+  for (const item of items) {
+    if (item.url) urls.push(item.url)
+    if (item.items) urls.push(...collectNavUrls(item.items))
+  }
+  return urls
+}
+
+const sidebarNavUrls = sidebarData.navGroups.flatMap((group) => collectNavUrls(group.items))
+
 function checkIsActive(href: string, item: NavItem, mainNav = false) {
   const path = href.split('?')[0]
   const itemUrl = item.url
   const isExactOrQueryMatch =
     href === itemUrl || path === itemUrl
+  // A longer sidebar link owns this path, so the shorter parent stays inactive.
+  const coveredByLongerLink =
+    !!itemUrl &&
+    sidebarNavUrls.some(
+      (url) =>
+        url.length > itemUrl.length &&
+        url.startsWith(`${itemUrl}/`) &&
+        (path === url || path.startsWith(`${url}/`))
+    )
   // Hub links (/sales, /purchases): stay active on nested tab paths
   const isPrefixMatch =
     !!itemUrl &&
     itemUrl !== '/' &&
-    path.startsWith(`${itemUrl}/`)
+    path.startsWith(`${itemUrl}/`) &&
+    !coveredByLongerLink
   return (
     isExactOrQueryMatch ||
     isPrefixMatch ||

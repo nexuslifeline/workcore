@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from 'drizzle-orm'
 import { employees, payPeriods, projectTasks, projects, timeLogs } from '@/db/schema'
 import { allocateLogs, formatHours, sumFormattedHours } from '@/features/timesheets/allocate-hours'
+import { inclusiveDayCount } from '@/features/timesheets/date-range'
 import { isPayPeriodMonth, isPayPeriodStatus } from '@/features/timesheets/pay-period'
 import { payPeriodStatuses } from '@/types/timesheet'
 import { nightDifferentialHours } from '@/features/timesheets/night-differential'
@@ -17,6 +18,8 @@ import type {
   TimesheetEmployeeOption,
   TimesheetEmployeeSummary,
   TimesheetProjectOption,
+  TimesheetRangeLog,
+  TimesheetRangeSummary,
   TimesheetSummary,
   TimesheetTaskOption,
 } from '@/types/timesheet'
@@ -524,6 +527,46 @@ export async function getTimesheetSummary(
     maxRegularShiftHours: cap,
     loggedDates,
     employees: employeesSummary,
+  }
+}
+
+const MAX_TIMESHEET_RANGE_DAYS = 62
+
+export async function getTimesheetRange(
+  organizationId: string,
+  from: string,
+  to: string
+): Promise<TimesheetRangeSummary> {
+  const startDate = parseDateOnly(from, 'Start date')
+  const endDate = parseDateOnly(to, 'End date')
+  if (endDate < startDate) {
+    throw new TimesheetInputError('End date must be on or after the start date')
+  }
+  if (inclusiveDayCount(startDate, endDate) > MAX_TIMESHEET_RANGE_DAYS) {
+    throw new TimesheetInputError('Date range cannot be longer than 62 days')
+  }
+  const { logs, maxRegularShiftHours: cap } = await logsInRange(organizationId, startDate, endDate)
+  const byDate = new Map<string, TimesheetRangeLog[]>()
+  for (const log of logs) {
+    const list = byDate.get(log.workDate) ?? []
+    list.push({
+      ...toSegment(log),
+      employeeId: log.employeeId,
+      employeeName: log.employeeName,
+      employeeCode: log.employeeCode,
+      employeeImageUrl: log.employeeImageUrl,
+    })
+    byDate.set(log.workDate, list)
+  }
+  const days = [...byDate.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([workDate, dayLogs]) => ({ workDate, logs: dayLogs }))
+  return {
+    startDate,
+    endDate,
+    maxRegularShiftHours: cap,
+    loggedDates: days.map((day) => day.workDate),
+    days,
   }
 }
 
