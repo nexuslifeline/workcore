@@ -15,19 +15,9 @@ import {
   FormMessage,
 } from '@/components/common/form'
 import { Input } from '@/components/common/input'
-import { NumberInput } from '@/components/common/number-input'
 import { Textarea } from '@/components/common/textarea'
 import { useUpdateProjectTask } from '@/hooks/use-projects'
 import type { ProjectTaskListItem } from '@/types/project'
-
-const amountSchema = (label: string) =>
-  z
-    .string()
-    .min(1, `${label} is required`)
-    .refine((value) => {
-      const num = Number(value)
-      return Number.isFinite(num) && num >= 0
-    }, `${label} must be zero or more`)
 
 const taskEditSchema = z
   .object({
@@ -35,8 +25,6 @@ const taskEditSchema = z
     description: z.string().optional(),
     startDate: z.string().optional(),
     dueDate: z.string().optional(),
-    budget: amountSchema('Budget'),
-    estimatedHours: amountSchema('Estimated hours'),
   })
   .refine((values) => !values.startDate || !values.dueDate || values.dueDate >= values.startDate, {
     path: ['dueDate'],
@@ -74,8 +62,6 @@ export function ProjectTaskEditForm({
       description: task.description ?? '',
       startDate: dateInputValue(task.plannedStartDate),
       dueDate: dateInputValue(task.plannedEndDate),
-      budget: task.budget,
-      estimatedHours: task.estimatedHours,
     },
   })
 
@@ -88,8 +74,8 @@ export function ProjectTaskEditForm({
           description: values.description || null,
           plannedStartDate: values.startDate || null,
           plannedEndDate: values.dueDate || null,
-          budget: values.budget,
-          estimatedHours: values.estimatedHours,
+          budget: task.budget,
+          estimatedHours: task.estimatedHours,
         },
       })
       toast.success('Task saved')
@@ -150,44 +136,6 @@ export function ProjectTaskEditForm({
                 <FormLabel>Due date</FormLabel>
                 <FormControl>
                   <Input type='date' {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name='budget'
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Budget</FormLabel>
-                <FormControl>
-                  <NumberInput
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    decimalScale={2}
-                    fixedDecimalScale
-                    thousandSeparator
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name='estimatedHours'
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Estimated hours</FormLabel>
-                <FormControl>
-                  <NumberInput
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    decimalScale={2}
-                    fixedDecimalScale
-                    thousandSeparator
-                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

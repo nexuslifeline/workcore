@@ -15,7 +15,6 @@ import {
   Plus,
   Trash2,
   UserPen,
-  Wallet,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/common/avatar'
@@ -312,7 +311,7 @@ export function ProjectEditor({ projectId }: { projectId: string }) {
                   <div className='space-y-1'>
                     <p className='text-sm text-muted-foreground'>No tasks added yet.</p>
                     <p className='text-sm text-muted-foreground'>
-                      Add a task to plan the schedule, budget, and hours.
+                      Add a task to plan the schedule.
                     </p>
                   </div>
                   <Button type='button' variant='outline' onClick={() => setTaskOpen(true)}>
@@ -553,6 +552,7 @@ function TaskDetails({
           <DetailItem
             icon={CircleDot}
             label='Status'
+            className='sm:border-e'
             action={
               <TaskActions
                 canDelete={task.status === 'cancelled'}
@@ -563,26 +563,21 @@ function TaskDetails({
           >
             <ProjectTaskStatusBadge projectId={projectId} taskId={task.id} status={task.status} />
           </DetailItem>
+          <div className='hidden border-b sm:block' aria-hidden />
+          <DetailItem icon={Calendar} label='Start date' className='sm:border-e'>
+            {formatDateOnly(task.plannedStartDate)}
+          </DetailItem>
           <DetailItem icon={Calendar} label='Due date'>
             {formatDateOnly(task.plannedEndDate)}
           </DetailItem>
-          <DetailItem icon={Wallet} label='Budget'>
-            {money(Number(task.budget))}
-          </DetailItem>
-          <DetailItem icon={Calendar} label='Start date'>
-            {formatDateOnly(task.plannedStartDate)}
-          </DetailItem>
-          <DetailItem icon={Clock} label='Estimated hours'>
-            {task.estimatedHours}
-          </DetailItem>
-          <DetailItem icon={Clock} label='Labor hours'>
+          <DetailItem icon={Clock} label='Labor hours' className='sm:border-e'>
             {task.laborHours}
           </DetailItem>
           <DetailItem icon={Banknote} label='Labor spent'>
             {money(Number(task.laborSpent))}
           </DetailItem>
           {description ? (
-            <DetailItem icon={AlignLeft} label='Description' className='border-e sm:col-span-2'>
+            <DetailItem icon={AlignLeft} label='Description' className='sm:col-span-2'>
               {description}
             </DetailItem>
           ) : null}
@@ -628,7 +623,7 @@ function DetailItem({
   className?: string
 }) {
   return (
-    <div className={cn('flex items-center gap-3 border-b px-4 py-3 sm:odd:border-e', className)}>
+    <div className={cn('flex items-center gap-3 border-b px-4 py-3', className)}>
       <Icon className='size-4 shrink-0 text-muted-foreground' />
       <dt className='w-32 shrink-0 text-muted-foreground'>{label}</dt>
       <dd className='min-w-0 flex-1 font-medium'>{children}</dd>

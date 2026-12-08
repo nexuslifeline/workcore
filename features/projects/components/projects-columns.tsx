@@ -10,6 +10,7 @@ import { toCurrency } from '@/lib/utils/currency'
 import { useCurrencyStore } from '@/stores/currency-store'
 import type { Project } from '@/types/project'
 import { projectStatuses } from '../data/data'
+import { ProjectsRowActions } from './projects-row-actions'
 
 function formatDateOnly(value: string | null) {
   if (!value) return '-'
@@ -33,15 +34,21 @@ export const projectColumns: ColumnDef<Project>[] = [
     accessorKey: 'name',
     header: ({ column }) => <DataTableColumnHeader column={column} title='Name' />,
     cell: ({ row }) => (
-      <div className='flex min-w-0 flex-col'>
-        <ListEditNameLink
-          id={row.original.id}
-          name={row.original.name}
-          href={`/projects/${row.original.id}/edit`}
-        />
-        <span className='mt-0.5 truncate text-xs text-muted-foreground'>{row.original.code}</span>
+      <div className='flex w-full items-center gap-2'>
+        <div className='flex min-w-0 flex-col'>
+          <ListEditNameLink
+            id={row.original.id}
+            name={row.original.name}
+            href={`/projects/${row.original.id}/edit`}
+          />
+          <span className='mt-0.5 truncate text-xs text-muted-foreground'>{row.original.code}</span>
+        </div>
+        <div className='ms-auto shrink-0'>
+          <ProjectsRowActions row={row} />
+        </div>
       </div>
     ),
+    meta: { tdClassName: 'pe-0' },
     enableHiding: false,
     enableSorting: false,
   },
