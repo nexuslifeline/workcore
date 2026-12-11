@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react'
 import { Badge } from '@/components/common/badges/badge'
 import { Button } from '@/components/common/button'
 import { Calendar } from '@/components/common/calendar'
@@ -23,24 +23,30 @@ const viewLabels: Record<TimesheetView, string> = {
   monthly: 'Monthly',
 }
 
+export type TimesheetLayout = 'day' | 'range'
+
 export function RangeNavigator({
   view,
   day,
   start,
   end,
+  layout,
   onViewChange,
   onDayChange,
   onPrevious,
   onNext,
+  onLayoutChange,
 }: {
   view: TimesheetView
   day: string
   start: string
   end: string
+  layout: TimesheetLayout
   onViewChange: (view: TimesheetView) => void
   onDayChange: (day: string) => void
   onPrevious: () => void
   onNext: () => void
+  onLayoutChange: (layout: TimesheetLayout) => void
 }) {
   const [open, setOpen] = useState(false)
 
@@ -105,6 +111,30 @@ export function RangeNavigator({
           ))}
         </SelectContent>
       </Select>
+      <div className='ml-auto inline-flex h-9 items-center gap-1 rounded-md border bg-background px-1'>
+        <Button
+          type='button'
+          variant={layout === 'day' ? 'default' : 'ghost'}
+          size='icon'
+          className='size-7'
+          aria-label='Day view'
+          aria-pressed={layout === 'day'}
+          onClick={() => onLayoutChange('day')}
+        >
+          <CalendarDays />
+        </Button>
+        <Button
+          type='button'
+          variant={layout === 'range' ? 'default' : 'ghost'}
+          size='icon'
+          className='size-7'
+          aria-label='List view'
+          aria-pressed={layout === 'range'}
+          onClick={() => onLayoutChange('range')}
+        >
+          <List />
+        </Button>
+      </div>
     </div>
   )
 }

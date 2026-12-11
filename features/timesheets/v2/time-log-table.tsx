@@ -56,9 +56,11 @@ export function groupLogsByEmployee(logs: TimesheetRangeLog[]): EmployeeGroup[] 
 export function TimeLogTable({
   logs,
   emptyMessage,
+  showDate = false,
 }: {
   logs: TimesheetRangeLog[]
   emptyMessage: string
+  showDate?: boolean
 }) {
   const groups = groupLogsByEmployee(logs)
   const deleteLog = useDeleteTimeLog()
@@ -72,6 +74,7 @@ export function TimeLogTable({
           <TableHeader className='bg-muted/40'>
             <TableRow>
               <TableHead>Employee</TableHead>
+              {showDate && <TableHead>Date</TableHead>}
               <TableHead>Project</TableHead>
               <TableHead>Time in/out</TableHead>
               <TableHead>Break (mins)</TableHead>
@@ -87,7 +90,10 @@ export function TimeLogTable({
           <TableBody>
             {groups.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className='px-4 py-8 text-center text-muted-foreground'>
+                <TableCell
+                  colSpan={showDate ? 10 : 9}
+                  className='px-4 py-8 text-center text-muted-foreground'
+                >
                   {emptyMessage}
                 </TableCell>
               </TableRow>
@@ -99,6 +105,7 @@ export function TimeLogTable({
                     group={group}
                     log={log}
                     index={index}
+                    showDate={showDate}
                     onEdit={() => setEditing(log)}
                     onDelete={() => setDeleting(log)}
                   />
@@ -149,12 +156,14 @@ function TimeLogRow({
   group,
   log,
   index,
+  showDate,
   onEdit,
   onDelete,
 }: {
   group: EmployeeGroup
   log: TimesheetRangeLog
   index: number
+  showDate: boolean
   onEdit: () => void
   onDelete: () => void
 }) {
@@ -176,6 +185,11 @@ function TimeLogRow({
               <span className='text-xs text-muted-foreground'>{group.code}</span>
             </span>
           </div>
+        </TableCell>
+      )}
+      {showDate && (
+        <TableCell className={cn('align-top whitespace-nowrap', cellBorder)}>
+          <span className='inline-flex py-1'>{formatWorkDate(log.workDate)}</span>
         </TableCell>
       )}
       <TableCell className={cn('whitespace-normal align-top', cellBorder)}>
