@@ -81,11 +81,11 @@ export type TimesheetRangeSummary = {
 export type TimeLogSegment = {
   id: string
   workDate: string
-  projectId: string
-  projectCode: string
-  projectName: string
-  projectTaskId: string
-  taskName: string
+  projectId: string | null
+  projectCode: string | null
+  projectName: string | null
+  projectTaskId: string | null
+  taskName: string | null
   clockIn: string
   clockOut: string
   breakMinutes: number
@@ -95,6 +95,7 @@ export type TimeLogSegment = {
   regularHours: string
   overtimeHours: string
   nightDifferentialHours: string
+  isRestDay: boolean
 }
 
 export type TimesheetDay = {
@@ -122,12 +123,13 @@ export type EmployeeTimecard = {
 
 export type TimeLogInput = {
   employeeId: string
-  projectId: string
-  projectTaskId: string
+  projectId?: string | null
+  projectTaskId?: string | null
   workDate: string
   clockIn: string
   clockOut: string
   breakMinutes: number
+  isRestDay?: boolean
   notes?: string | null
 }
 

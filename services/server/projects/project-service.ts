@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import {
   employees,
@@ -7,8 +7,9 @@ import {
   projectTasks,
   projectWorkLogs,
   projects,
+  timeLogs,
 } from '@/db/schema'
-import { db } from '@/lib/db'
+import { db, type DbTransaction } from '@/lib/db'
 import { getPayrollSetup } from '@/services/server/payroll/payroll-setup-service'
 import {
   PROJECT_STATUSES,
@@ -25,6 +26,7 @@ import {
   type ProjectWorkLogInput,
   type ProjectWorkLogListItem,
 } from '@/types/project'
+import type { TimesheetRangeLog } from '@/types/timesheet'
 
 export class ProjectCodeConflictError extends Error {
   constructor() {
@@ -167,12 +169,13 @@ function parseHourlyRate(value: string): string {
 function laborByProject() {
   return db
     .select({
-      projectId: projectWorkLogs.projectId,
-      laborHours: sql<string>`coalesce(sum(${projectWorkLogs.totalHours}), 0)`.as('labor_hours'),
-      laborSpent: sql<string>`coalesce(sum(${projectWorkLogs.totalAmount}), 0)`.as('labor_spent'),
+      projectId: timeLogs.projectId,
+      laborHours: sql<string>`coalesce(sum(${timeLogs.totalHours}), 0)`.as('labor_hours'),
+      laborSpent: sql<string>`coalesce(sum(${timeLogs.totalAmount}), 0)`.as('labor_spent'),
     })
-    .from(projectWorkLogs)
-    .groupBy(projectWorkLogs.projectId)
+    .from(timeLogs)
+    .where(isNotNull(timeLogs.projectId))
+    .groupBy(timeLogs.projectId)
     .as('project_labor')
 }
 
@@ -208,16 +211,17 @@ function taskProgressByProject() {
 function laborByTask() {
   return db
     .select({
-      projectTaskId: projectWorkLogs.projectTaskId,
-      laborHours: sql<string>`coalesce(sum(${projectWorkLogs.totalHours}), 0)`.as(
+      projectTaskId: timeLogs.projectTaskId,
+      laborHours: sql<string>`coalesce(sum(${timeLogs.totalHours}), 0)`.as(
         'task_labor_hours'
       ),
-      laborSpent: sql<string>`coalesce(sum(${projectWorkLogs.totalAmount}), 0)`.as(
+      laborSpent: sql<string>`coalesce(sum(${timeLogs.totalAmount}), 0)`.as(
         'task_labor_spent'
       ),
     })
-    .from(projectWorkLogs)
-    .groupBy(projectWorkLogs.projectTaskId)
+    .from(timeLogs)
+    .where(isNotNull(timeLogs.projectTaskId))
+    .groupBy(timeLogs.projectTaskId)
     .as('task_labor')
 }
 
@@ -425,18 +429,40 @@ export async function listProjectTasks(
       .orderBy(desc(projectTasks.createdAt)),
     db
       .select({
-        ...workLogColumns,
-        projectTaskId: projectWorkLogs.projectTaskId,
+        id: timeLogs.id,
+        employeeId: timeLogs.employeeId,
+        employeeName: employees.name,
+        employeeCode: employees.code,
+        employeeImageUrl: employees.imageUrl,
+        projectId: timeLogs.projectId,
+        projectCode: projects.code,
+        projectName: projects.name,
+        projectTaskId: timeLogs.projectTaskId,
+        taskName: projectTasks.name,
+        workDate: timeLogs.workDate,
+        clockIn: timeLogs.clockIn,
+        clockOut: timeLogs.clockOut,
+        breakMinutes: timeLogs.breakMinutes,
+        notes: timeLogs.notes,
+        hourlyRate: timeLogs.hourlyRate,
+        totalHours: timeLogs.totalHours,
+        regularHours: timeLogs.totalRegularHours,
+        overtimeHours: timeLogs.totalOvertimeHours,
+        nightDifferentialHours: timeLogs.totalNightShiftDifferentialHours,
+        isRestDay: timeLogs.isRestDay,
       })
-      .from(projectWorkLogs)
-      .innerJoin(employees, eq(employees.id, projectWorkLogs.employeeId))
-      .where(eq(projectWorkLogs.projectId, projectId))
-      .orderBy(asc(projectWorkLogs.startDatetime)),
+      .from(timeLogs)
+      .innerJoin(employees, eq(employees.id, timeLogs.employeeId))
+      .innerJoin(projects, eq(projects.id, timeLogs.projectId))
+      .innerJoin(projectTasks, eq(projectTasks.id, timeLogs.projectTaskId))
+      .where(eq(timeLogs.projectId, projectId))
+      .orderBy(asc(timeLogs.workDate), asc(timeLogs.clockIn), asc(timeLogs.id)),
   ])
 
-  const workLogsByTask = new Map<string, ProjectWorkLogListItem[]>()
+  const workLogsByTask = new Map<string, TimesheetRangeLog[]>()
   for (const log of logs) {
-    const item = mapWorkLog(log)
+    if (!log.projectTaskId) continue
+    const item = mapTimeLog(log)
     const list = workLogsByTask.get(log.projectTaskId)
     if (list) list.push(item)
     else workLogsByTask.set(log.projectTaskId, [item])
@@ -609,6 +635,54 @@ export async function deleteProjectTask(
   return Boolean(row)
 }
 
+function mapTimeLog(log: {
+  id: string
+  employeeId: string
+  employeeName: string
+  employeeCode: string
+  employeeImageUrl: string | null
+  projectId: string | null
+  projectCode: string | null
+  projectName: string | null
+  projectTaskId: string | null
+  taskName: string | null
+  workDate: string
+  clockIn: Date | string
+  clockOut: Date | string
+  breakMinutes: number
+  notes: string | null
+  hourlyRate: unknown
+  totalHours: unknown
+  regularHours: unknown
+  overtimeHours: unknown
+  nightDifferentialHours: unknown
+  isRestDay: boolean
+}): TimesheetRangeLog {
+  return {
+    id: log.id,
+    employeeId: log.employeeId,
+    employeeName: log.employeeName,
+    employeeCode: log.employeeCode,
+    employeeImageUrl: log.employeeImageUrl,
+    projectId: log.projectId,
+    projectCode: log.projectCode,
+    projectName: log.projectName,
+    projectTaskId: log.projectTaskId,
+    taskName: log.taskName,
+    workDate: String(log.workDate).slice(0, 10),
+    clockIn: toIso(log.clockIn),
+    clockOut: toIso(log.clockOut),
+    breakMinutes: Number(log.breakMinutes),
+    notes: log.notes,
+    hourlyRate: toMoney(log.hourlyRate),
+    totalHours: toMoney(log.totalHours),
+    regularHours: toMoney(log.regularHours),
+    overtimeHours: toMoney(log.overtimeHours),
+    nightDifferentialHours: toMoney(log.nightDifferentialHours),
+    isRestDay: Boolean(log.isRestDay),
+  }
+}
+
 function mapWorkLog(log: {
   id: string
   employeeId: string
@@ -679,6 +753,35 @@ async function requireProjectTask(organizationId: string, projectId: string, tas
     )
     .limit(1)
   return task ?? null
+}
+
+export async function markTaskInProgressIfPending(
+  executor: typeof db | DbTransaction,
+  organizationId: string,
+  userId: string,
+  projectId: string,
+  taskId: string
+) {
+  const [task] = await executor
+    .select({ id: projectTasks.id, status: projectTasks.status })
+    .from(projectTasks)
+    .innerJoin(projects, eq(projects.id, projectTasks.projectId))
+    .where(
+      and(
+        eq(projectTasks.id, taskId),
+        eq(projectTasks.projectId, projectId),
+        eq(projects.organizationId, organizationId)
+      )
+    )
+    .limit(1)
+  if (!task || task.status !== 'pending') return
+  await executor
+    .update(projectTasks)
+    .set({
+      updatedBy: userId,
+      status: 'in_progress',
+    })
+    .where(and(eq(projectTasks.id, taskId), eq(projectTasks.projectId, projectId)))
 }
 
 async function requireActiveEmployee(organizationId: string, employeeId: string) {

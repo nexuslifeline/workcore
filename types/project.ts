@@ -1,3 +1,5 @@
+import type { TimesheetRangeLog } from '@/types/timesheet'
+
 export type ProjectStatus = 'draft' | 'approved' | 'in_progress' | 'cancelled' | 'completed'
 
 export type ProjectTaskStatus = 'pending' | 'in_progress' | 'paused' | 'completed' | 'cancelled'
@@ -90,7 +92,7 @@ export type ProjectTaskListItem = {
   status: ProjectTaskStatus
   laborHours: string
   laborSpent: string
-  workLogs: ProjectWorkLogListItem[]
+  workLogs: TimesheetRangeLog[]
 }
 
 export type Project = {

@@ -1,11 +1,11 @@
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from 'drizzle-orm'
 import { employees, payPeriods, projectTasks, projects, timeLogs } from '@/db/schema'
-import { allocateLogs, formatHours, sumFormattedHours } from '@/features/timesheets/allocate-hours'
+import { formatHours, sumFormattedHours } from '@/features/timesheets/allocate-hours'
 import { inclusiveDayCount } from '@/features/timesheets/date-range'
 import { isPayPeriodMonth, isPayPeriodStatus } from '@/features/timesheets/pay-period'
 import { payPeriodStatuses } from '@/types/timesheet'
-import { nightDifferentialHours } from '@/features/timesheets/night-differential'
 import { db } from '@/lib/db'
+import { markTaskInProgressIfPending } from '@/services/server/projects/project-service'
 import { manilaDate } from '@/lib/dates/manila-date'
 import { getPayrollSetup } from '@/services/server/payroll/payroll-setup-service'
 import type {
@@ -44,11 +44,11 @@ type RawLog = {
   employeeName: string
   employeeCode: string
   employeeImageUrl: string | null
-  projectId: string
-  projectCode: string
-  projectName: string
-  projectTaskId: string
-  taskName: string
+  projectId: string | null
+  projectCode: string | null
+  projectName: string | null
+  projectTaskId: string | null
+  taskName: string | null
   workDate: string
   clockIn: string
   clockOut: string
@@ -59,6 +59,7 @@ type RawLog = {
   regularHours: string
   overtimeHours: string
   nightDifferentialHours: string
+  isRestDay: boolean
 }
 
 function blankToNull(value: string | null | undefined): string | null {
@@ -124,6 +125,21 @@ function assertShift(input: {
   if (input.workDate < startDate || input.workDate > endDate) {
     throw new TimesheetInputError('Work date must be a date the shift covers')
   }
+}
+
+function toPgTime(value: string): string {
+  const match = /^(\d{2}):(\d{2})(?::(\d{2}))?/.exec(value)
+  if (!match) return value
+  return `${match[1]}:${match[2]}:${match[3] ?? '00'}`
+}
+
+function logAssignment(input: TimeLogInput) {
+  const projectId = input.projectId?.trim() || null
+  const projectTaskId = input.projectTaskId?.trim() || null
+  if (Boolean(projectId) !== Boolean(projectTaskId)) {
+    throw new TimesheetInputError('Project and task are both required')
+  }
+  return { projectId, projectTaskId }
 }
 
 function snapshotRate(value: string): string {
@@ -404,7 +420,6 @@ async function logsInRange(
 ): Promise<{ logs: RawLog[]; maxRegularShiftHours: number }> {
   const conditions = [
     eq(employees.organizationId, organizationId),
-    eq(projects.organizationId, organizationId),
     gte(timeLogs.workDate, startDate),
     lte(timeLogs.workDate, endDate),
   ]
@@ -429,67 +444,44 @@ async function logsInRange(
       notes: timeLogs.notes,
       hourlyRate: timeLogs.hourlyRate,
       totalHours: timeLogs.totalHours,
+      regularHours: timeLogs.totalRegularHours,
+      overtimeHours: timeLogs.totalOvertimeHours,
+      nightDifferentialHours: timeLogs.totalNightShiftDifferentialHours,
+      isRestDay: timeLogs.isRestDay,
     })
     .from(timeLogs)
     .innerJoin(employees, eq(timeLogs.employeeId, employees.id))
-    .innerJoin(projects, eq(timeLogs.projectId, projects.id))
-    .innerJoin(projectTasks, eq(timeLogs.projectTaskId, projectTasks.id))
+    .leftJoin(projects, eq(timeLogs.projectId, projects.id))
+    .leftJoin(projectTasks, eq(timeLogs.projectTaskId, projectTasks.id))
     .where(and(...conditions))
     .orderBy(asc(timeLogs.workDate), asc(timeLogs.clockIn), asc(timeLogs.id))
 
-  const normalized = rows.map((row) => ({
-    id: row.id,
-    employeeId: row.employeeId,
-    employeeName: row.employeeName,
-    employeeCode: row.employeeCode,
-    employeeImageUrl: row.employeeImageUrl,
-    projectId: row.projectId,
-    projectCode: row.projectCode,
-    projectName: row.projectName,
-    projectTaskId: row.projectTaskId,
-    taskName: row.taskName,
-    workDate: asDateOnly(row.workDate),
-    clockIn: asIso(row.clockIn),
-    clockOut: asIso(row.clockOut),
-    breakMinutes: row.breakMinutes,
-    notes: row.notes,
-    hourlyRate: row.hourlyRate,
-    totalHours: formatHours(Number(row.totalHours ?? 0)),
-    regularHours: '0.00',
-    overtimeHours: '0.00',
-    nightDifferentialHours: '0.00',
-  }))
-
   const rules = await payrollHourRules(organizationId)
-  const split = allocateLogs(
-    normalized.map((row) => ({
-      id: row.id,
-      groupKey: `${row.employeeId}|${row.workDate}`,
-      clockIn: row.clockIn,
-      totalHours: Number(row.totalHours),
-    })),
-    rules.maxRegularShiftHours
-  )
-
   return {
     maxRegularShiftHours: rules.maxRegularShiftHours,
-    logs: normalized.map((row) => {
-      const hours = split.get(row.id)
-      return {
-        ...row,
-        regularHours: formatHours(hours?.regularHours ?? 0),
-        overtimeHours: formatHours(hours?.overtimeHours ?? 0),
-        nightDifferentialHours: formatHours(
-          nightDifferentialHours({
-            clockIn: row.clockIn,
-            clockOut: row.clockOut,
-            paidHours: Number(row.totalHours),
-            nsdStartTime: rules.nsdStartTime,
-            nsdEndTime: rules.nsdEndTime,
-          })
-        ),
-      }
-    }),
+    logs: rows.map((row) => ({
+      id: row.id,
+      employeeId: row.employeeId,
+      employeeName: row.employeeName,
+      employeeCode: row.employeeCode,
+      employeeImageUrl: row.employeeImageUrl,
+      projectId: row.projectId,
+      projectCode: row.projectCode,
+      projectName: row.projectName,
+      projectTaskId: row.projectTaskId,
+      taskName: row.taskName,
+      workDate: asDateOnly(row.workDate),
+      clockIn: asIso(row.clockIn),
+      clockOut: asIso(row.clockOut),
+      breakMinutes: row.breakMinutes,
+      notes: row.notes,
+      hourlyRate: row.hourlyRate,
+      totalHours: formatHours(Number(row.totalHours ?? 0)),
+      regularHours: formatHours(Number(row.regularHours ?? 0)),
+      overtimeHours: formatHours(Number(row.overtimeHours ?? 0)),
+      nightDifferentialHours: formatHours(Number(row.nightDifferentialHours ?? 0)),
+      isRestDay: Boolean(row.isRestDay),
+    })),
   }
 }
 
@@ -588,6 +580,7 @@ function toSegment(log: RawLog): TimeLogSegment {
     regularHours: log.regularHours,
     overtimeHours: log.overtimeHours,
     nightDifferentialHours: log.nightDifferentialHours,
+    isRestDay: log.isRestDay,
   }
 }
 
@@ -649,21 +642,41 @@ export async function createTimeLog(
   input: TimeLogInput
 ) {
   const employee = await requireEmployee(organizationId, input.employeeId)
-  await requireTask(organizationId, input.projectId, input.projectTaskId)
+  const assignment = logAssignment(input)
+  if (assignment.projectId && assignment.projectTaskId) {
+    await requireTask(organizationId, assignment.projectId, assignment.projectTaskId)
+  }
   const prepared = prepareLog(input)
+  const rules = await payrollHourRules(organizationId)
   try {
-    const [row] = await db
-      .insert(timeLogs)
-      .values({
-        employeeId: employee.id,
-        projectId: input.projectId,
-        projectTaskId: input.projectTaskId,
-        hourlyRate: snapshotRate(employee.hourlyRate),
-        createdBy: userId,
-        updatedBy: userId,
-        ...prepared,
-      })
-      .returning({ id: timeLogs.id })
+    const [row] = await db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(timeLogs)
+        .values({
+          employeeId: employee.id,
+          projectId: assignment.projectId,
+          projectTaskId: assignment.projectTaskId,
+          hourlyRate: snapshotRate(employee.hourlyRate),
+          isRestDay: Boolean(input.isRestDay),
+          maxRegularShiftHours: rules.maxRegularShiftHours,
+          nsdStartTime: toPgTime(rules.nsdStartTime),
+          nsdEndTime: toPgTime(rules.nsdEndTime),
+          createdBy: userId,
+          updatedBy: userId,
+          ...prepared,
+        })
+        .returning({ id: timeLogs.id })
+      if (assignment.projectId && assignment.projectTaskId) {
+        await markTaskInProgressIfPending(
+          tx,
+          organizationId,
+          userId,
+          assignment.projectId,
+          assignment.projectTaskId
+        )
+      }
+      return inserted
+    })
     return row
   } catch (error) {
     rethrowTimesheetDbError(error)
@@ -689,16 +702,20 @@ export async function updateTimeLog(
   const existing = await timeLogInOrganization(organizationId, id)
   if (!existing) return null
   const employee = await requireEmployee(organizationId, input.employeeId)
-  await requireTask(organizationId, input.projectId, input.projectTaskId)
+  const assignment = logAssignment(input)
+  if (assignment.projectId && assignment.projectTaskId) {
+    await requireTask(organizationId, assignment.projectId, assignment.projectTaskId)
+  }
   const prepared = prepareLog(input)
   try {
     const [row] = await db
       .update(timeLogs)
       .set({
         employeeId: employee.id,
-        projectId: input.projectId,
-        projectTaskId: input.projectTaskId,
+        projectId: assignment.projectId,
+        projectTaskId: assignment.projectTaskId,
         hourlyRate: snapshotRate(employee.hourlyRate),
+        isRestDay: Boolean(input.isRestDay),
         updatedBy: userId,
         updatedAt: new Date(),
         ...prepared,

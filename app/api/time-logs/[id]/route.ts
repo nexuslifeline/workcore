@@ -19,8 +19,9 @@ function parseLogBody(body: Record<string, unknown>): { input: TimeLogInput } | 
   const clockOut = typeof body.clockOut === 'string' ? body.clockOut.trim() : ''
   const breakMinutes = parseBreakMinutes(body.breakMinutes)
   if (!employeeId) return { error: 'Employee is required' }
-  if (!projectId) return { error: 'Project is required' }
-  if (!projectTaskId) return { error: 'Task is required' }
+  if (Boolean(projectId) !== Boolean(projectTaskId)) {
+    return { error: 'Project and task are both required' }
+  }
   if (!workDate) return { error: 'Work date is required' }
   if (!clockIn) return { error: 'Clock in is required' }
   if (!clockOut) return { error: 'Clock out is required' }
@@ -28,12 +29,13 @@ function parseLogBody(body: Record<string, unknown>): { input: TimeLogInput } | 
   return {
     input: {
       employeeId,
-      projectId,
-      projectTaskId,
+      projectId: projectId || null,
+      projectTaskId: projectTaskId || null,
       workDate,
       clockIn,
       clockOut,
       breakMinutes,
+      isRestDay: body.isRestDay === true,
       notes: typeof body.notes === 'string' ? body.notes : null,
     },
   }

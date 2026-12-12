@@ -27,6 +27,8 @@ function useInvalidateTimesheets() {
     queryClient.invalidateQueries({ queryKey: ['timesheet-summary'] })
     queryClient.invalidateQueries({ queryKey: ['timesheet-range'] })
     queryClient.invalidateQueries({ queryKey: ['timesheet-timecard'] })
+    queryClient.invalidateQueries({ queryKey: ['project'] })
+    queryClient.invalidateQueries({ queryKey: ['projects'] })
   }
 }
 
