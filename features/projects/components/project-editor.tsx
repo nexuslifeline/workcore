@@ -14,7 +14,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  UserPen,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/common/avatar'
@@ -35,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/common/dropdown-menu'
 import { FallbackSection } from '@/components/common/fallback-section'
+import { Input } from '@/components/common/input'
 import { Skeleton } from '@/components/common/skeleton'
 import {
   Select,
@@ -45,41 +45,28 @@ import {
 } from '@/components/common/select'
 import { SlidePanel } from '@/components/common/slide-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/common/tabs'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/common/table'
 import { TablePagination } from '@/components/common/table-pagination'
 import {
   TwoPaneWorkspaceLayout,
   TwoPaneWorkspaceLeftColumn,
 } from '@/components/common/two-pane-workspace'
-import {
-  useDeleteProjectTask,
-  useDeleteProjectWorkLog,
-  useProject,
-  useUpdateProject,
-} from '@/hooks/use-projects'
+import { useDeleteProjectTask, useProject, useUpdateProject } from '@/hooks/use-projects'
 import { cn } from '@/lib/utils'
 import { toCurrency } from '@/lib/utils/currency'
 import { useCurrencyStore } from '@/stores/currency-store'
+import { PROJECT_STATUSES, type ProjectStatus, type ProjectTaskListItem } from '@/types/project'
+import type { TimesheetRangeLog } from '@/types/timesheet'
+import { TimeLogForm } from '@/features/timesheets/components/time-log-form'
 import {
-  PROJECT_STATUSES,
-  type ProjectStatus,
-  type ProjectTaskListItem,
-  type ProjectWorkLogListItem,
-} from '@/types/project'
+  groupLogsByWorkDateAndEmployee,
+  matchesEmployeeSearch,
+  TimeLogTable,
+} from '@/features/timesheets/v2/time-log-table'
 import { projectStatuses } from '../data/data'
 import { ProjectEditForm } from './project-edit-form'
 import { ProjectTaskCreateForm } from './project-task-create-form'
 import { ProjectTaskEditForm } from './project-task-edit-form'
 import { ProjectTaskStatusBadge } from './project-task-status-badge'
-import { ProjectWorkLogForm } from './project-work-log-form'
 
 function errorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'response' in error) {
@@ -94,12 +81,6 @@ function formatDateOnly(value: string | null) {
   const [year, month, day] = value.slice(0, 10).split('-').map(Number)
   if (!year || !month || !day) return '-'
   return format(new Date(year, month - 1, day), 'MMM dd, yyyy')
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '-'
-  return format(date, 'MMM dd, yyyy h:mm a')
 }
 
 function money(amount: number) {
@@ -346,7 +327,12 @@ export function ProjectEditor({ projectId }: { projectId: string }) {
                   </TabsList>
                   {tasks.map((task) => (
                     <TabsContent key={task.id} value={task.id}>
-                      <TaskPanel projectId={project.id} task={task} />
+                      <TaskPanel
+                        projectId={project.id}
+                        projectCode={project.code}
+                        projectName={project.name}
+                        task={task}
+                      />
                     </TabsContent>
                   ))}
                 </Tabs>
@@ -426,25 +412,21 @@ function ProjectEditorSkeleton() {
   )
 }
 
-function TaskPanel({ projectId, task }: { projectId: string; task: ProjectTaskListItem }) {
+function TaskPanel({
+  projectId,
+  projectCode,
+  projectName,
+  task,
+}: {
+  projectId: string
+  projectCode: string
+  projectName: string
+  task: ProjectTaskListItem
+}) {
   const deleteTask = useDeleteProjectTask(projectId)
-  const deleteWorkLog = useDeleteProjectWorkLog(projectId)
   const [taskEditOpen, setTaskEditOpen] = useState(false)
   const [taskDeleteOpen, setTaskDeleteOpen] = useState(false)
   const [workLogOpen, setWorkLogOpen] = useState(false)
-  const [editingLog, setEditingLog] = useState<ProjectWorkLogListItem | null>(null)
-  const [deletingLog, setDeletingLog] = useState<ProjectWorkLogListItem | null>(null)
-  const [deleteOpen, setDeleteOpen] = useState(false)
-
-  const openCreate = () => {
-    setEditingLog(null)
-    setWorkLogOpen(true)
-  }
-
-  const openEdit = (log: ProjectWorkLogListItem) => {
-    setEditingLog(log)
-    setWorkLogOpen(true)
-  }
 
   return (
     <>
@@ -453,12 +435,7 @@ function TaskPanel({ projectId, task }: { projectId: string; task: ProjectTaskLi
         task={task}
         onEditTask={() => setTaskEditOpen(true)}
         onDeleteTask={() => setTaskDeleteOpen(true)}
-        onAddWorkLog={openCreate}
-        onEditWorkLog={openEdit}
-        onDeleteWorkLog={(log) => {
-          setDeletingLog(log)
-          setDeleteOpen(true)
-        }}
+        onAddWorkLog={() => setWorkLogOpen(true)}
       />
       {taskEditOpen ? (
         <SlidePanel
@@ -480,16 +457,18 @@ function TaskPanel({ projectId, task }: { projectId: string; task: ProjectTaskLi
         <SlidePanel
           open={workLogOpen}
           onOpenChange={setWorkLogOpen}
-          title={editingLog ? 'Edit work log' : 'Add work log'}
+          title='Add time log'
           showDefaultActions={false}
           className='w-full sm:max-w-xl'
-          contentClassName='flex flex-col overflow-hidden p-0 min-h-0'
         >
-          <ProjectWorkLogForm
-            key={editingLog?.id ?? 'new'}
+          <TimeLogForm
+            key='new'
+            log={null}
             projectId={projectId}
-            taskId={task.id}
-            workLog={editingLog}
+            projectTaskId={task.id}
+            projectLabel={`${projectCode} - ${projectName}`}
+            taskLabel={task.name}
+            lockAssignment
             onClose={() => setWorkLogOpen(false)}
           />
         </SlidePanel>
@@ -505,24 +484,6 @@ function TaskPanel({ projectId, task }: { projectId: string; task: ProjectTaskLi
           await deleteTask.mutateAsync(id)
         }}
       />
-      {deletingLog ? (
-        <DeleteDialog
-          open={deleteOpen}
-          onOpenChange={(open) => {
-            setDeleteOpen(open)
-            if (!open) {
-              setTimeout(() => setDeletingLog(null), 500)
-            }
-          }}
-          id={deletingLog.id}
-          displayName={deletingLog.employeeName || 'this work log'}
-          entityName='Work log'
-          entityNameLower='work log'
-          onDelete={async (id) => {
-            await deleteWorkLog.mutateAsync({ taskId: task.id, workLogId: id })
-          }}
-        />
-      ) : null}
     </>
   )
 }
@@ -533,16 +494,12 @@ function TaskDetails({
   onEditTask,
   onDeleteTask,
   onAddWorkLog,
-  onEditWorkLog,
-  onDeleteWorkLog,
 }: {
   projectId: string
   task: ProjectTaskListItem
   onEditTask: () => void
   onDeleteTask: () => void
   onAddWorkLog: () => void
-  onEditWorkLog: (log: ProjectWorkLogListItem) => void
-  onDeleteWorkLog: (log: ProjectWorkLogListItem) => void
 }) {
   const description = task.description?.trim()
   return (
@@ -584,12 +541,7 @@ function TaskDetails({
         </dl>
       </TaskSection>
       <TaskSection title='Work logs'>
-        <WorkLogTable
-          logs={task.workLogs}
-          onAdd={onAddWorkLog}
-          onEdit={onEditWorkLog}
-          onDelete={onDeleteWorkLog}
-        />
+        <TaskWorkLogs logs={task.workLogs} onAdd={onAddWorkLog} />
       </TaskSection>
     </div>
   )
@@ -671,99 +623,50 @@ function TaskActions({
   )
 }
 
-function WorkLogRowActions({
-  onEdit,
-  onDelete,
-}: {
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant='ghost'
-          className='flex h-8 w-8 shrink-0 p-0 data-[state=open]:bg-muted'
-        >
-          <DotsVerticalIcon className='h-4 w-4' />
-          <span className='sr-only'>Open menu</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align='end' className='w-[160px]'>
-        <DropdownMenuItem onClick={onEdit}>
-          <UserPen className='mr-2 h-4 w-4 flex-shrink-0' />
-          <span className='flex-1'>Edit</span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant='destructive' className='text-red-500!' onClick={onDelete}>
-          <Trash2 className='mr-2 h-4 w-4 flex-shrink-0' />
-          <span className='flex-1'>Delete</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function workDateKey(value: string) {
-  return value.slice(0, 10)
-}
-
-function WorkLogTable({
-  logs,
-  onAdd,
-  onEdit,
-  onDelete,
-}: {
-  logs: ProjectWorkLogListItem[]
-  onAdd: () => void
-  onEdit: (log: ProjectWorkLogListItem) => void
-  onDelete: (log: ProjectWorkLogListItem) => void
-}) {
+function TaskWorkLogs({ logs, onAdd }: { logs: TimesheetRangeLog[]; onAdd: () => void }) {
   const [preset, setPreset] = useState('this_week')
   const [from, setFrom] = useState(() => getDateRangeForPreset('this_week')?.from ?? '')
   const [to, setTo] = useState(() => getDateRangeForPreset('this_week')?.to ?? '')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const query = search.trim().toLowerCase()
 
-  const filteredLogs = useMemo(
-    () =>
-      logs.filter((log) => {
-        const date = workDateKey(log.workDate)
-        return date >= from && date <= to
-      }),
-    [logs, from, to]
-  )
+  const orderedRows = useMemo(() => {
+    const filtered = logs.filter((log) => {
+      const date = log.workDate.slice(0, 10)
+      return date >= from && date <= to && matchesEmployeeSearch(log, query)
+    })
+    return groupLogsByWorkDateAndEmployee(filtered)
+  }, [from, logs, query, to])
 
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize))
+  const totalPages = Math.max(1, Math.ceil(orderedRows.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-  const pageLogs = filteredLogs.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const pageLogs = orderedRows
+    .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+    .flatMap((row) => row.logs)
+  const rangeHasLogs = logs.some((log) => {
+    const date = log.workDate.slice(0, 10)
+    return date >= from && date <= to
+  })
+
+  useEffect(() => {
+    setPage(1)
+  }, [from, query, to])
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages)
   }, [page, totalPages])
 
-  const totalHours = filteredLogs.reduce((sum, log) => sum + Number(log.totalHours || 0), 0)
-  const totalRegular = filteredLogs.reduce((sum, log) => sum + Number(log.totalRegularHours || 0), 0)
-  const totalOvertime = filteredLogs.reduce(
-    (sum, log) => sum + Number(log.totalOvertimeHours || 0),
-    0
-  )
-  const totalNight = filteredLogs.reduce(
-    (sum, log) => sum + Number(log.totalNightShiftDifferentialHours || 0),
-    0
-  )
-  const totalAmount = filteredLogs.reduce((sum, log) => sum + Number(log.totalAmount || 0), 0)
-
   const handleDateRangeChange = (nextPreset: string, nextFrom: string, nextTo: string) => {
     setPreset(nextPreset)
     setFrom(nextFrom)
     setTo(nextTo)
-    setPage(1)
   }
 
   return (
-    <div>
-      <div className='flex items-center justify-between gap-2 border-b px-4 py-3'>
+    <div className='grid gap-4 p-4'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
         <DateRangeFilter
           value={preset}
           from={from}
@@ -772,83 +675,25 @@ function WorkLogTable({
         />
         <Button type='button' size='sm' className='shrink-0' onClick={onAdd}>
           <Plus className='size-4' />
-          Add work log
+          Add time log
         </Button>
       </div>
-      <div className='overflow-x-auto'>
-        <Table className='[&_td]:px-4 [&_td]:py-3 [&_th]:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] [&_th]:px-4 [&_th]:py-3 dark:[&_th]:bg-[color-mix(in_oklch,var(--card),var(--muted)_45%)]'>
-          <TableHeader>
-            <TableRow className='hover:bg-transparent'>
-              <TableHead>Employee</TableHead>
-              <TableHead>Work date</TableHead>
-              <TableHead>Time in</TableHead>
-              <TableHead>Time out</TableHead>
-              <TableHead>Notes</TableHead>
-              <TableHead className='text-right'>Rate</TableHead>
-              <TableHead className='text-right'>Break (min)</TableHead>
-              <TableHead className='text-right'>Hours</TableHead>
-              <TableHead className='text-right'>Regular</TableHead>
-              <TableHead className='text-right'>OT</TableHead>
-              <TableHead className='text-right'>Night</TableHead>
-              <TableHead className='text-right'>Amount</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pageLogs.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={12} className='text-muted-foreground'>
-                  No work logs
-                </TableCell>
-              </TableRow>
-            ) : (
-              pageLogs.map((log) => (
-                <TableRow key={log.id}>
-                  <TableCell>
-                    <div className='flex w-full items-center gap-2.5'>
-                      <Avatar src={log.employeeImageUrl} name={log.employeeName} size={32} square />
-                      <div className='min-w-0 flex-1'>
-                        <div className='truncate font-medium'>{log.employeeName}</div>
-                        <div className='truncate text-xs text-muted-foreground'>{log.employeeCode}</div>
-                      </div>
-                      <WorkLogRowActions onEdit={() => onEdit(log)} onDelete={() => onDelete(log)} />
-                    </div>
-                  </TableCell>
-                  <TableCell>{formatDateOnly(log.workDate)}</TableCell>
-                  <TableCell>{formatDateTime(log.startDatetime)}</TableCell>
-                  <TableCell>{formatDateTime(log.endDatetime)}</TableCell>
-                  <TableCell className='whitespace-normal'>{log.notes || '-'}</TableCell>
-                  <TableCell className='text-right tabular-nums'>{money(Number(log.hourlyRate))}</TableCell>
-                  <TableCell className='text-right tabular-nums'>{log.breakMinutes}</TableCell>
-                  <TableCell className='text-right tabular-nums'>{log.totalHours}</TableCell>
-                  <TableCell className='text-right tabular-nums'>{log.totalRegularHours}</TableCell>
-                  <TableCell className='text-right tabular-nums'>{log.totalOvertimeHours}</TableCell>
-                  <TableCell className='text-right tabular-nums'>
-                    {log.totalNightShiftDifferentialHours}
-                  </TableCell>
-                  <TableCell className='text-right tabular-nums'>{money(Number(log.totalAmount))}</TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-          {filteredLogs.length > 0 ? (
-            <TableFooter className='bg-transparent'>
-              <TableRow>
-                <TableCell colSpan={5} className='text-right'>
-                  Total
-                </TableCell>
-                <TableCell />
-                <TableCell />
-                <TableCell className='text-right tabular-nums'>{totalHours.toFixed(2)}</TableCell>
-                <TableCell className='text-right tabular-nums'>{totalRegular.toFixed(2)}</TableCell>
-                <TableCell className='text-right tabular-nums'>{totalOvertime.toFixed(2)}</TableCell>
-                <TableCell className='text-right tabular-nums'>{totalNight.toFixed(2)}</TableCell>
-                <TableCell className='text-right tabular-nums'>{money(totalAmount)}</TableCell>
-              </TableRow>
-            </TableFooter>
-          ) : null}
-        </Table>
-      </div>
-      <div className='border-t px-2 py-3'>
+      <Input
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder='Search employee'
+        className='max-w-sm'
+      />
+      <TimeLogTable
+        logs={pageLogs}
+        groupBy='date'
+        showProject={false}
+        lockAssignment
+        emptyMessage={
+          rangeHasLogs ? 'No employees match that search.' : 'No time logs in this range.'
+        }
+      />
+      {orderedRows.length > 0 ? (
         <TablePagination
           currentPage={currentPage}
           totalPages={totalPages}
@@ -859,7 +704,7 @@ function WorkLogTable({
             setPage(1)
           }}
         />
-      </div>
+      ) : null}
     </div>
   )
 }
