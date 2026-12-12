@@ -115,8 +115,8 @@ export function Timesheets() {
                 loggedDates={summary.data.loggedDates}
               />
               <p className='text-sm text-muted-foreground'>
-                Regular hours are the first {summary.data.maxRegularShiftHours} hours of each work
-                date. Later projects on that date carry the overtime.
+                Each time log stores its own regular hours, up to the payroll cap saved with that
+                log. The current cap is {summary.data.maxRegularShiftHours} hours.
               </p>
               <Input
                 value={search}

@@ -22,6 +22,7 @@ import {
 } from '@/components/common/form'
 import { Input } from '@/components/common/input'
 import { NumberInput } from '@/components/common/number-input'
+import { Switch } from '@/components/common/switch'
 import { Textarea } from '@/components/common/textarea'
 import { useCreateTimeLog, useUpdateTimeLog } from '@/hooks/use-timesheets'
 import { manilaDate } from '@/lib/dates/manila-date'
@@ -64,8 +65,9 @@ function timeFromIso(value: string) {
 const timeLogSchema = z
   .object({
     employeeId: z.string().min(1, 'Employee is required'),
-    projectId: z.string().min(1, 'Project is required'),
-    projectTaskId: z.string().min(1, 'Task is required'),
+    projectId: z.string(),
+    projectTaskId: z.string(),
+    isRestDay: z.boolean(),
     workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Work date is required'),
     clockIn: z.string().regex(timePattern, 'Clock in is required'),
     clockOut: z.string().regex(timePattern, 'Clock out is required'),
@@ -98,6 +100,14 @@ const timeLogSchema = z
     },
     { message: 'Work date must be a date the shift covers', path: ['workDate'] }
   )
+  .refine((values) => !values.projectId || Boolean(values.projectTaskId), {
+    message: 'Task is required',
+    path: ['projectTaskId'],
+  })
+  .refine((values) => !values.projectTaskId || Boolean(values.projectId), {
+    message: 'Project is required',
+    path: ['projectId'],
+  })
 
 type TimeLogValues = z.infer<typeof timeLogSchema>
 
@@ -114,6 +124,11 @@ export function TimeLogForm({
   employeeId,
   workDate: defaultWorkDateValue,
   log,
+  projectId: lockedProjectId,
+  projectTaskId: lockedTaskId,
+  projectLabel,
+  taskLabel,
+  lockAssignment = false,
   onClose,
 }: {
   period?: PayPeriod
@@ -121,6 +136,12 @@ export function TimeLogForm({
   /** Work date for a new log when there is no pay period. */
   workDate?: string
   log: TimeLogSegment | null
+  projectId?: string
+  projectTaskId?: string
+  projectLabel?: string
+  taskLabel?: string
+  /** Project and task stay on the values passed in and cannot be changed. */
+  lockAssignment?: boolean
   onClose: () => void
 }) {
   const createLog = useCreateTimeLog()
@@ -133,8 +154,9 @@ export function TimeLogForm({
     resolver: zodResolver(timeLogSchema),
     defaultValues: {
       employeeId: employeeId ?? '',
-      projectId: log?.projectId ?? '',
-      projectTaskId: log?.projectTaskId ?? '',
+      projectId: log?.projectId ?? lockedProjectId ?? '',
+      projectTaskId: log?.projectTaskId ?? lockedTaskId ?? '',
+      isRestDay: log?.isRestDay ?? false,
       workDate: initialWorkDate,
       clockIn: log ? timeFromIso(log.clockIn) : '08:00',
       clockOut: log ? timeFromIso(log.clockOut) : '17:00',
@@ -153,11 +175,12 @@ export function TimeLogForm({
   const previousProject = useRef(log?.projectId ?? '')
 
   useEffect(() => {
+    if (lockAssignment) return
     if (previousProject.current && previousProject.current !== projectId) {
       form.setValue('projectTaskId', '')
     }
     previousProject.current = projectId
-  }, [form, projectId])
+  }, [form, lockAssignment, projectId])
 
   const isSaving = createLog.isPending || updateLog.isPending
 
@@ -166,12 +189,13 @@ export function TimeLogForm({
     if (!bounds) return
     const input = {
       employeeId: employeeId || values.employeeId,
-      projectId: values.projectId,
-      projectTaskId: values.projectTaskId,
+      projectId: values.projectId || null,
+      projectTaskId: values.projectTaskId || null,
       workDate: values.workDate,
       clockIn: bounds.start.toISOString(),
       clockOut: bounds.end.toISOString(),
       breakMinutes: Number(values.breakMinutes),
+      isRestDay: values.isRestDay,
       notes: values.notes ?? null,
     }
     try {
@@ -229,15 +253,18 @@ export function TimeLogForm({
               <ProjectCombobox
                 value={field.value}
                 onValueChange={field.onChange}
+                disabled={lockAssignment}
                 initialOptions={
-                  log
+                  log?.projectId
                     ? [
                         {
                           label: `${log.projectCode} - ${log.projectName}`,
                           value: log.projectId,
                         },
                       ]
-                    : undefined
+                    : lockedProjectId && projectLabel
+                      ? [{ label: projectLabel, value: lockedProjectId }]
+                      : undefined
                 }
               />
               <FormMessage />
@@ -254,10 +281,13 @@ export function TimeLogForm({
                 projectId={projectId}
                 value={field.value}
                 onValueChange={field.onChange}
+                disabled={lockAssignment || !projectId}
                 initialOptions={
-                  log && log.projectId === projectId
-                    ? [{ label: log.taskName, value: log.projectTaskId }]
-                    : undefined
+                  log?.projectTaskId && log.projectId === projectId
+                    ? [{ label: log.taskName ?? 'Task', value: log.projectTaskId }]
+                    : lockedTaskId && taskLabel && projectId === lockedProjectId
+                      ? [{ label: taskLabel, value: lockedTaskId }]
+                      : undefined
                 }
               />
               <FormMessage />
@@ -342,6 +372,21 @@ export function TimeLogForm({
         />
         <FormField
           control={form.control}
+          name='isRestDay'
+          render={({ field }) => (
+            <FormItem>
+              <div className='flex items-center justify-between gap-4'>
+                <FormLabel>Rest day</FormLabel>
+                <FormControl>
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                </FormControl>
+              </div>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
           name='notes'
           render={({ field }) => (
             <FormItem>
@@ -354,8 +399,8 @@ export function TimeLogForm({
           )}
         />
         <p className='text-sm text-muted-foreground'>
-          The hourly rate is copied from the employee when this log is saved. Another log on the
-          same work date is a second project, not a second day.
+          The hourly rate is copied from the employee when this log is saved. Regular hours on this
+          log stop at the payroll cap saved with it.
         </p>
         <div className='flex gap-2'>
           <Button type='submit' disabled={isSaving}>

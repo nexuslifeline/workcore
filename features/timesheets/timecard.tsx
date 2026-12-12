@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils'
 import type { TimeLogSegment, TimesheetDay } from '@/types/timesheet'
 import {
   formatClock,
+  formatLoggedHours,
   formatDayBadge,
   formatPeriodDate,
   formatWorkDate,
@@ -110,8 +111,8 @@ export function TimesheetTimecard({ employeeId }: { employeeId: string }) {
             <HourStat label='Total hours' value={data.totalHours} />
           </div>
           <p className='text-sm text-muted-foreground'>
-            The first {data.maxRegularShiftHours} hours of a work date are regular. A later project
-            on that date keeps its own hours and carries any overtime.
+            Each time log stores its own regular hours, up to the payroll cap saved with that log.
+            The current cap is {data.maxRegularShiftHours} hours.
           </p>
 
           {data.days.length === 0 ? (
@@ -190,7 +191,7 @@ export function TimesheetTimecard({ employeeId }: { employeeId: string }) {
             if (!open) setDeleting(null)
           }}
           id={deleting.id}
-          displayName={`${deleting.projectName} · ${formatWorkDate(deleting.workDate)}`}
+          displayName={`${deleting.projectName ?? 'No project'} · ${formatWorkDate(deleting.workDate)}`}
           entityName='time log'
           entityNameLower='time log'
           destructive
@@ -234,10 +235,16 @@ function TimeLogRow({
         </TableCell>
       )}
       <TableCell className={cn('whitespace-normal align-top', cellBorder)}>
-        <p className='font-medium'>{log.projectName}</p>
-        <p className='text-muted-foreground'>
-          {log.projectCode} · {log.taskName}
-        </p>
+        {log.projectName ? (
+          <>
+            <p className='font-medium'>{log.projectName}</p>
+            <p className='text-muted-foreground'>
+              {log.projectCode} · {log.taskName}
+            </p>
+          </>
+        ) : (
+          <p className='text-muted-foreground'>No project</p>
+        )}
       </TableCell>
       <TableCell className={cn('align-top tabular-nums', cellBorder)}>
         <div className='flex items-center gap-2 py-1'>
@@ -245,7 +252,7 @@ function TimeLogRow({
           <span aria-hidden className='text-muted-foreground'>
             ···
           </span>
-          <span className='text-muted-foreground'>{loggedHoursLabel(log.totalHours)}</span>
+          <span className='text-muted-foreground'>{formatLoggedHours(log.totalHours)}</span>
           <span aria-hidden className='text-muted-foreground'>
             ···
           </span>
@@ -329,11 +336,6 @@ function TimeLogActions({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-function loggedHoursLabel(totalHours: string) {
-  const compact = totalHours.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
-  return `${compact} hrs`
 }
 
 function HourStat({ label, value }: { label: string; value: string }) {

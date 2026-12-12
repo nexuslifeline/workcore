@@ -20,18 +20,9 @@ import {
 } from '@/features/timesheets/date-range'
 import { useTimesheetRange } from '@/hooks/use-timesheets'
 import { manilaDate } from '@/lib/dates/manila-date'
-import type { TimesheetRangeLog } from '@/types/timesheet'
 import { DayButtons } from './day-buttons'
 import { RangeNavigator, type TimesheetLayout } from './range-navigator'
-import { groupLogsByEmployee, TimeLogTable } from './time-log-table'
-
-function matchesEmployeeSearch(log: TimesheetRangeLog, query: string) {
-  if (!query) return true
-  return (
-    log.employeeName.toLowerCase().includes(query) ||
-    log.employeeCode.toLowerCase().includes(query)
-  )
-}
+import { groupLogsByEmployee, matchesEmployeeSearch, TimeLogTable } from './time-log-table'
 
 export function TimesheetsV2() {
   const router = useRouter()
