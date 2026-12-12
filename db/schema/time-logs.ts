@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+    boolean,
     check,
     date,
     foreignKey,
@@ -8,6 +9,7 @@ import {
     numeric,
     pgTable,
     text,
+    time,
     timestamp,
     uuid,
 } from "drizzle-orm/pg-core";
@@ -16,6 +18,10 @@ import { employees } from "./employees";
 import { projectTasks } from "./project-tasks";
 
 const hoursExpression = sql`ROUND(GREATEST(0, (EXTRACT(EPOCH FROM (clock_out - clock_in)) / 3600.0) - (break_minutes / 60.0))::numeric, 2)`;
+const amountExpression = sql`ROUND(hourly_rate * GREATEST(0, (EXTRACT(EPOCH FROM (clock_out - clock_in)) / 3600.0) - (break_minutes / 60.0))::numeric, 2)`;
+const overtimeExpression = sql`ROUND(GREATEST(0, (EXTRACT(EPOCH FROM (clock_out - clock_in)) / 3600.0) - (break_minutes / 60.0) - max_regular_shift_hours)::numeric, 2)`;
+const regularExpression = sql`ROUND(LEAST(GREATEST(0, (EXTRACT(EPOCH FROM (clock_out - clock_in)) / 3600.0) - (break_minutes / 60.0)), max_regular_shift_hours)::numeric, 2)`;
+const nightDifferentialExpression = sql`ROUND(LEAST(GREATEST(0, (EXTRACT(EPOCH FROM (clock_out - clock_in)) / 3600.0) - (break_minutes / 60.0)), GREATEST(0, EXTRACT(EPOCH FROM (LEAST(clock_out, ((work_date + 1) + nsd_end_time) AT TIME ZONE 'Asia/Manila') - GREATEST(clock_in, (work_date + nsd_start_time) AT TIME ZONE 'Asia/Manila'))) / 3600.0))::numeric, 2)`;
 
 export const timeLogs = pgTable(
     "time_logs",
@@ -24,14 +30,29 @@ export const timeLogs = pgTable(
         employeeId: uuid("employee_id")
             .notNull()
             .references(() => employees.id, { onDelete: "restrict" }),
-        projectId: uuid("project_id").notNull(),
-        projectTaskId: uuid("project_task_id").notNull(),
+        projectId: uuid("project_id"),
+        projectTaskId: uuid("project_task_id"),
         workDate: date("work_date").notNull(),
         clockIn: timestamp("clock_in", { withTimezone: true, mode: "date" }).notNull(),
         clockOut: timestamp("clock_out", { withTimezone: true, mode: "date" }).notNull(),
         breakMinutes: integer("break_minutes").notNull(),
+        maxRegularShiftHours: integer("max_regular_shift_hours").notNull(),
+        nsdStartTime: time("nsd_start_time").notNull(),
+        nsdEndTime: time("nsd_end_time").notNull(),
         hourlyRate: numeric("hourly_rate", { precision: 12, scale: 2 }).notNull(),
         totalHours: numeric("total_hours", { precision: 14, scale: 2 }).generatedAlwaysAs(hoursExpression),
+        totalRegularHours: numeric("total_regular_hours", { precision: 14, scale: 2 }).generatedAlwaysAs(
+            regularExpression
+        ),
+        totalOvertimeHours: numeric("total_overtime_hours", { precision: 14, scale: 2 }).generatedAlwaysAs(
+            overtimeExpression
+        ),
+        totalNightShiftDifferentialHours: numeric("total_night_shift_differential_hours", {
+            precision: 14,
+            scale: 2,
+        }).generatedAlwaysAs(nightDifferentialExpression),
+        totalAmount: numeric("total_amount", { precision: 14, scale: 2 }).generatedAlwaysAs(amountExpression),
+        isRestDay: boolean("is_rest_day").default(false).notNull(),
         notes: text("notes"),
         createdBy: uuid("created_by").references(() => authUsers.id, { onDelete: "set null" }),
         updatedBy: uuid("updated_by").references(() => authUsers.id, { onDelete: "set null" }),
@@ -62,6 +83,14 @@ export const timeLogs = pgTable(
         rateNonNegative: check(
             "time_logs_hourly_rate_non_negative",
             sql`${t.hourlyRate} >= 0`
+        ),
+        projectTaskPair: check(
+            "time_logs_project_task_pair",
+            sql`(${t.projectId} IS NULL AND ${t.projectTaskId} IS NULL) OR (${t.projectId} IS NOT NULL AND ${t.projectTaskId} IS NOT NULL)`
+        ),
+        regularShiftHoursRange: check(
+            "time_logs_max_regular_shift_hours_range",
+            sql`${t.maxRegularShiftHours} >= 1 AND ${t.maxRegularShiftHours} <= 24`
         ),
     })
 );
