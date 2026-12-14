@@ -9,6 +9,7 @@ import { resolvePermissions, validatePermissions } from '@/lib/shared/permission
 import {
   EmployeeCodeConflictError,
   getEmployee,
+  getEmployeeNavigation,
   updateEmployee,
 } from '@/services/server/employees/employee-service'
 import {
@@ -59,7 +60,8 @@ export async function GET(
     validatePermissions(await resolvePermissions(ctx), PERMISSIONS.EMPLOYEES)
     const employee = await getEmployee(ctx.organization.id, id)
     if (!employee) return notFoundResponse('Employee not found')
-    return NextResponse.json({ employee })
+    const navigation = await getEmployeeNavigation(ctx.organization.id, id)
+    return NextResponse.json({ employee, navigation })
   } catch (error) {
     if (error instanceof NextResponse) return error
     return errorResponse('Failed to fetch employee', 500, error)

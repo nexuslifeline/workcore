@@ -1,5 +1,5 @@
 import { api } from '@/lib/api'
-import type { Employee, EmployeeInput } from '@/types/employee'
+import type { Employee, EmployeeDetail, EmployeeInput } from '@/types/employee'
 
 type ListResponse = {
   employees: Employee[]
@@ -31,9 +31,9 @@ export async function getEmployees(params?: {
   return data
 }
 
-export async function getEmployee(id: string): Promise<Employee> {
-  const { data } = await api.get<{ employee: Employee }>(`/employees/${id}`)
-  return data.employee
+export async function getEmployee(id: string): Promise<EmployeeDetail> {
+  const { data } = await api.get<EmployeeDetail>(`/employees/${id}`)
+  return data
 }
 
 export async function createEmployee(input: EmployeeInput): Promise<Employee> {

@@ -20,6 +20,18 @@ export type Employee = {
   updatedAt: string | Date
 }
 
+export type EmployeeNavigation = {
+  index: number
+  total: number
+  previousId: string | null
+  nextId: string | null
+}
+
+export type EmployeeDetail = {
+  employee: Employee
+  navigation: EmployeeNavigation
+}
+
 export type EmployeeInput = {
   code: string
   name: string
