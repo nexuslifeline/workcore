@@ -6,5 +6,5 @@ export default async function EditEmployeePage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  redirect(`/employees?action=edit&id=${id}`)
+  redirect(`/employees?id=${id}`)
 }

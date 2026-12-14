@@ -1,12 +1,14 @@
 'use client'
 
 import { type ColumnDef } from '@tanstack/react-table'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Avatar } from '@/components/common/avatar'
 import { ListEditNameLink } from '@/components/common/list-edit-name-link'
 import { StatusBadge } from '@/components/common/badges/status-badge'
 import { DataTableColumnHeader } from '@/components/data-table'
 import { cn } from '@/lib/utils'
 import type { Employee } from '@/types/employee'
+import { employeeRecordHref } from '../employee-href'
 import { employeeStatuses } from '../data/data'
 import { EmployeesRowActions } from './employees-row-actions'
 
@@ -17,12 +19,7 @@ export const employeeColumns: ColumnDef<Employee>[] = [
     cell: ({ row }) => (
       <div className='flex w-full items-center gap-3 ps-3'>
         <Avatar src={row.original.imageUrl} name={row.original.name} size={32} />
-        <ListEditNameLink
-          id={row.original.id}
-          name={row.original.name}
-          listPath='/employees'
-          className='min-w-0 flex-1'
-        />
+        <EmployeeNameLink id={row.original.id} name={row.original.name} />
         <div className='ms-auto shrink-0'>
           <EmployeesRowActions row={row} />
         </div>
@@ -61,3 +58,17 @@ export const employeeColumns: ColumnDef<Employee>[] = [
     filterFn: (row, id, value) => value.includes(row.getValue(id)),
   },
 ]
+
+function EmployeeNameLink({ id, name }: { id: string; name: string }) {
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+
+  return (
+    <ListEditNameLink
+      id={id}
+      name={name}
+      href={employeeRecordHref(pathname, searchParams.toString(), id)}
+      className='min-w-0 flex-1'
+    />
+  )
+}

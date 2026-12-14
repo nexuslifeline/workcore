@@ -2,20 +2,22 @@
 
 import { type Row } from '@tanstack/react-table'
 import { UserPen } from 'lucide-react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { DataTableRowActions, type RowAction } from '@/components/data-table/row-actions'
 import type { Employee } from '@/types/employee'
+import { employeeRecordHref } from '../employee-href'
 
 export function EmployeesRowActions({ row }: { row: Row<Employee> }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
 
   const actions: RowAction<Employee>[] = [
     {
       label: 'Edit',
       icon: UserPen,
       onClick: () => {
-        const pathname = window.location.pathname
-        router.push(`${pathname}?action=edit&id=${row.original.id}`)
+        router.push(employeeRecordHref(pathname, searchParams.toString(), row.original.id))
       },
     },
   ]

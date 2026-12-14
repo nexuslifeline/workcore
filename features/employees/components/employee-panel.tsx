@@ -35,15 +35,17 @@ export function EmployeePanel() {
     if (!open) {
       setIsOpen(false)
       const params = new URLSearchParams(searchParams.toString())
+      const keepRecord = params.get('action') === 'edit' && params.get('id')
       params.delete('action')
-      params.delete('id')
+      if (!keepRecord) params.delete('id')
       const newSearch = params.toString()
       const newUrl = newSearch ? `${pathname}?${newSearch}` : pathname
       router.push(newUrl)
     }
   }
 
-  const { data: employee, isLoading } = useEmployee(employeeId ?? '')
+  const { data, isLoading } = useEmployee(employeeId ?? '')
+  const employee = data?.employee
 
   const isEdit = action === 'edit' && !!employeeId
   const isAdd = action === 'new'
@@ -84,6 +86,9 @@ export function EmployeePanel() {
           key={isEdit ? employee?.id ?? employeeId : 'new'}
           employee={isEdit ? employee : undefined}
           onClose={() => handleOpenChange(false)}
+          onCreated={(created) => {
+            router.replace(`/employees?id=${created.id}`)
+          }}
         />
       )}
     </SlidePanel>

@@ -138,7 +138,10 @@ export function EmployeeForm({
       } else {
         const created = await createEmployee.mutateAsync(input)
         toast.success('Employee created')
-        onCreated?.(created)
+        if (onCreated) {
+          onCreated(created)
+          return
+        }
       }
       onClose()
     } catch (error) {
