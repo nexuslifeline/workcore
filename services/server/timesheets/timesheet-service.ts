@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from 'drizzle-orm'
-import { employees, payPeriods, projectTasks, projects, timeLogs } from '@/db/schema'
+import { employeeAssignments, employees, payPeriods, projectTasks, projects, timeLogs } from '@/db/schema'
 import { formatHours, sumFormattedHours } from '@/features/timesheets/allocate-hours'
 import { inclusiveDayCount } from '@/features/timesheets/date-range'
 import { isPayPeriodMonth, isPayPeriodStatus } from '@/features/timesheets/pay-period'
@@ -247,12 +247,23 @@ async function payrollHourRules(organizationId: string) {
 
 async function requireEmployee(organizationId: string, employeeId: string) {
   const [row] = await db
-    .select({ id: employees.id, hourlyRate: employees.hourlyRate })
+    .select({ id: employees.id })
     .from(employees)
     .where(and(eq(employees.id, employeeId), eq(employees.organizationId, organizationId)))
     .limit(1)
   if (!row) throw new TimesheetInputError('Employee was not found in this organization')
-  return row
+  const [active] = await db
+    .select({ hourlyRate: employeeAssignments.hourlyRate })
+    .from(employeeAssignments)
+    .where(
+      and(
+        eq(employeeAssignments.organizationId, organizationId),
+        eq(employeeAssignments.employeeId, employeeId),
+        eq(employeeAssignments.status, 'active')
+      )
+    )
+    .limit(1)
+  return { id: row.id, hourlyRate: active?.hourlyRate ?? '0.00' }
 }
 
 async function requireTask(organizationId: string, projectId: string, taskId: string) {
@@ -714,7 +725,6 @@ export async function updateTimeLog(
         employeeId: employee.id,
         projectId: assignment.projectId,
         projectTaskId: assignment.projectTaskId,
-        hourlyRate: snapshotRate(employee.hourlyRate),
         isRestDay: Boolean(input.isRestDay),
         updatedBy: userId,
         updatedAt: new Date(),

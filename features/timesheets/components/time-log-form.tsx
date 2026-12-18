@@ -399,8 +399,10 @@ export function TimeLogForm({
           )}
         />
         <p className='text-sm text-muted-foreground'>
-          The hourly rate is copied from the employee when this log is saved. Regular hours on this
-          log stop at the payroll cap saved with it.
+          {log
+            ? 'This log keeps the hourly rate saved with it.'
+            : "The hourly rate is copied from the employee's active assignment when this log is saved. If there is no active assignment, the rate is 0."}{' '}
+          Regular hours on this log stop at the payroll cap saved with it.
         </p>
         <div className='flex gap-2'>
           <Button type='submit' disabled={isSaving}>
