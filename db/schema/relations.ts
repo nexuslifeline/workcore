@@ -1,7 +1,10 @@
 import { relations } from "drizzle-orm";
 import { appNotificationReads, appNotifications } from "./app-notifications";
 import { authUsers } from "./auth-users";
+import { departments } from "./departments";
+import { designations } from "./designations";
 import { driverRouteLogs } from "./driver-route-logs";
+import { employeeAssignments } from "./employee-assignments";
 import { employees } from "./employees";
 import { projectExpenses } from "./project-expenses";
 import { projectTaskAssignees } from "./project-task-assignees";
@@ -27,6 +30,9 @@ export const organizationsRelations = relations(organizations, ({ many, one }) =
     invitations: many(invitations),
     roles: many(roles),
     employees: many(employees),
+    departments: many(departments),
+    designations: many(designations),
+    employeeAssignments: many(employeeAssignments),
     projects: many(projects),
     vehicles: many(vehicles),
     driverRouteLogs: many(driverRouteLogs),
@@ -134,6 +140,72 @@ export const employeesRelations = relations(employees, ({ one, many }) => ({
     driverRouteLogs: many(driverRouteLogs),
     supervisedProjects: many(projects, { relationName: "projectSupervisor" }),
     timeLogs: many(timeLogs),
+    assignments: many(employeeAssignments),
+}));
+
+export const departmentsRelations = relations(departments, ({ one, many }) => ({
+    organization: one(organizations, {
+        fields: [departments.organizationId],
+        references: [organizations.id],
+    }),
+    assignments: many(employeeAssignments),
+    createdByUser: one(authUsers, {
+        fields: [departments.createdBy],
+        references: [authUsers.id],
+        relationName: "departmentCreatedBy",
+    }),
+    updatedByUser: one(authUsers, {
+        fields: [departments.updatedBy],
+        references: [authUsers.id],
+        relationName: "departmentUpdatedBy",
+    }),
+}));
+
+export const designationsRelations = relations(designations, ({ one, many }) => ({
+    organization: one(organizations, {
+        fields: [designations.organizationId],
+        references: [organizations.id],
+    }),
+    assignments: many(employeeAssignments),
+    createdByUser: one(authUsers, {
+        fields: [designations.createdBy],
+        references: [authUsers.id],
+        relationName: "designationCreatedBy",
+    }),
+    updatedByUser: one(authUsers, {
+        fields: [designations.updatedBy],
+        references: [authUsers.id],
+        relationName: "designationUpdatedBy",
+    }),
+}));
+
+export const employeeAssignmentsRelations = relations(employeeAssignments, ({ one }) => ({
+    organization: one(organizations, {
+        fields: [employeeAssignments.organizationId],
+        references: [organizations.id],
+    }),
+    employee: one(employees, {
+        fields: [employeeAssignments.employeeId],
+        references: [employees.id],
+    }),
+    department: one(departments, {
+        fields: [employeeAssignments.departmentId],
+        references: [departments.id],
+    }),
+    designation: one(designations, {
+        fields: [employeeAssignments.designationId],
+        references: [designations.id],
+    }),
+    createdByUser: one(authUsers, {
+        fields: [employeeAssignments.createdBy],
+        references: [authUsers.id],
+        relationName: "employeeAssignmentCreatedBy",
+    }),
+    updatedByUser: one(authUsers, {
+        fields: [employeeAssignments.updatedBy],
+        references: [authUsers.id],
+        relationName: "employeeAssignmentUpdatedBy",
+    }),
 }));
 
 export const vehiclesRelations = relations(vehicles, ({ one, many }) => ({

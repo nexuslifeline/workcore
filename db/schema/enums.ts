@@ -83,3 +83,8 @@ export const payPeriodStatusEnum = pgEnum("pay_period_status", [
     "inactive",
     "closed",
 ]);
+
+export const employeeAssignmentStatusEnum = pgEnum("employee_assignment_status", [
+    "active",
+    "inactive",
+]);
