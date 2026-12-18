@@ -7,16 +7,22 @@ import { Button } from '@/components/common/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/common/card'
 import { Skeleton } from '@/components/common/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/common/tabs'
+import { useEmployeeAssignments } from '@/hooks/use-employee-assignments'
 import { useEmployee } from '@/hooks/use-employees'
 import { formatShortDate } from '@/lib/utils'
+import { toCurrency } from '@/lib/utils/currency'
+import { useCurrencyStore } from '@/stores/currency-store'
 import type { Employee } from '@/types/employee'
+import { AssignmentsTable } from './assignments-table'
 import { EmployeeStatusBadge } from './employee-status-badge'
 
-const RECORD_TABS = ['basic', 'employment', 'documents'] as const
+const RECORD_TABS = ['basic', 'assignments', 'documents'] as const
 type RecordTab = (typeof RECORD_TABS)[number]
 
-function isRecordTab(value: string | null): value is RecordTab {
-  return RECORD_TABS.some((tab) => tab === value)
+function resolveRecordTab(value: string | null): RecordTab {
+  if (value === 'employment') return 'assignments'
+  const match = RECORD_TABS.find((tab) => tab === value)
+  return match ?? 'basic'
 }
 
 function displayValue(value: string | null | undefined) {
@@ -34,15 +40,44 @@ function genderLabel(gender: Employee['gender']) {
   return gender === 'male' ? 'Male' : 'Female'
 }
 
+function formatHourlyRate(amount: string | null | undefined) {
+  if (!amount) return '—'
+  const numAmount = Number(amount)
+  if (Number.isNaN(numAmount)) return '—'
+  const { activeCurrency } = useCurrencyStore.getState()
+  return toCurrency(numAmount, activeCurrency.code)
+}
+
+function ProfileField({
+  label,
+  value,
+  loading = false,
+}: {
+  label: string
+  value: string
+  loading?: boolean
+}) {
+  return (
+    <>
+      <div className='hidden h-10 w-px bg-border sm:block' aria-hidden />
+      <div className='min-w-0'>
+        <p className='text-xs text-muted-foreground'>{label}</p>
+        {loading ? <Skeleton className='mt-1 h-5 w-24' /> : <p className='truncate font-medium'>{value}</p>}
+      </div>
+    </>
+  )
+}
+
 export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
   const { data, isLoading } = useEmployee(employeeId)
+  const assignmentsQuery = useEmployeeAssignments(employeeId)
   const employee = data?.employee
   const navigation = data?.navigation
   const requestedTab = searchParams.get('tab')
-  const activeTab: RecordTab = isRecordTab(requestedTab) ? requestedTab : 'basic'
+  const activeTab = resolveRecordTab(requestedTab)
 
   const replaceParams = (mutate: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -92,6 +127,9 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
     )
   }
 
+  const activeAssignment =
+    assignmentsQuery.data?.assignments.find((assignment) => assignment.status === 'active') ?? null
+
   const rows = [
     { label: 'Gender', value: genderLabel(employee.gender) },
     { label: 'Birthdate', value: formatBirthdate(employee.birthdate) },
@@ -121,11 +159,22 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
           <h1 className='truncate text-lg font-semibold'>{employee.name}</h1>
           <EmployeeStatusBadge employee={employee} />
         </div>
-        <div className='hidden h-10 w-px bg-border sm:block' aria-hidden />
-        <div className='min-w-0'>
-          <p className='text-xs text-muted-foreground'>Employee ID</p>
-          <p className='truncate font-medium'>{employee.code}</p>
-        </div>
+        <ProfileField label='Employee ID' value={employee.code} />
+        <ProfileField
+          label='Designation'
+          loading={assignmentsQuery.isLoading}
+          value={activeAssignment?.designationName ?? '—'}
+        />
+        <ProfileField
+          label='Department'
+          loading={assignmentsQuery.isLoading}
+          value={activeAssignment?.departmentName ?? '—'}
+        />
+        <ProfileField
+          label='Hourly rate'
+          loading={assignmentsQuery.isLoading}
+          value={formatHourlyRate(activeAssignment?.hourlyRate)}
+        />
         <div className='ms-auto flex items-center gap-2'>
           <Button
             type='button'
@@ -165,9 +214,9 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
             <User />
             Basic
           </TabsTrigger>
-          <TabsTrigger value='employment'>
+          <TabsTrigger value='assignments'>
             <Briefcase />
-            Employment
+            Assignments
           </TabsTrigger>
           <TabsTrigger value='documents'>
             <FileText />
@@ -206,8 +255,8 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
             </CardContent>
           </Card>
         </TabsContent>
-        <TabsContent value='employment'>
-          <p className='px-1 py-8 text-sm text-muted-foreground'>Nothing here yet.</p>
+        <TabsContent value='assignments' className='pt-2'>
+          <AssignmentsTable key={employee.id} employeeId={employee.id} />
         </TabsContent>
         <TabsContent value='documents'>
           <p className='px-1 py-8 text-sm text-muted-foreground'>Nothing here yet.</p>
