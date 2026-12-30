@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react'
-import type { DateRange as CalendarRange } from 'react-day-picker'
 import { Badge } from '@/components/common/badges/badge'
 import { Button } from '@/components/common/button'
 import { Calendar } from '@/components/common/calendar'
@@ -36,8 +35,70 @@ const viewLabels: Record<TimesheetView, string> = {
 
 export type TimesheetLayout = 'day' | 'range'
 
-function toDateOnly(date: Date): string {
-  return format(date, 'yyyy-MM-dd')
+function keepNestedPopoverOpen(event: { target: EventTarget | null; preventDefault: () => void }) {
+  const target = event.target
+  if (target instanceof Element && target.closest('[data-slot=popover-content]')) {
+    event.preventDefault()
+  }
+}
+
+function DateField({
+  id,
+  label,
+  value,
+  invalid,
+  onChange,
+}: {
+  id: string
+  label: string
+  value: string
+  invalid: boolean
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const selected = value && isDateOnly(value) ? parseISO(value) : undefined
+
+  return (
+    <div className='space-y-2'>
+      <Label htmlFor={id} className='text-xs'>
+        {label}
+      </Label>
+      <Popover open={open} onOpenChange={setOpen} modal={false}>
+        <div className='relative'>
+          <Input
+            id={id}
+            readOnly
+            value={selected ? format(selected, 'dd/MM/yyyy') : ''}
+            placeholder='Select date'
+            aria-invalid={invalid}
+            className='h-9 cursor-pointer pr-9'
+            onClick={() => setOpen(true)}
+          />
+          <PopoverTrigger asChild>
+            <button
+              type='button'
+              aria-label={`Choose ${label.toLowerCase()} date`}
+              className='absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground'
+            >
+              <CalendarDays className='size-4' />
+            </button>
+          </PopoverTrigger>
+        </div>
+        <PopoverContent className='w-auto p-0' align='start'>
+          <Calendar
+            mode='single'
+            weekStartsOn={1}
+            selected={selected}
+            onSelect={(date) => {
+              if (!date) return
+              onChange(format(date, 'yyyy-MM-dd'))
+              setOpen(false)
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
 }
 
 function CustomRangePicker({
@@ -63,59 +124,25 @@ function CustomRangePicker({
       draftTo >= draftFrom &&
       inclusiveDayCount(draftFrom, draftTo) > MAX_TIMESHEET_RANGE_DAYS
   )
-  const selected: CalendarRange | undefined =
-    draftFrom && isDateOnly(draftFrom)
-      ? {
-          from: parseISO(draftFrom),
-          to: draftTo && isDateOnly(draftTo) ? parseISO(draftTo) : undefined,
-        }
-      : undefined
 
   return (
     <div className='flex flex-col'>
-      <Calendar
-        mode='range'
-        weekStartsOn={1}
-        numberOfMonths={2}
-        selected={selected}
-        onSelect={(range) => {
-          if (!range?.from) {
-            setDraftFrom('')
-            setDraftTo('')
-            return
-          }
-          setDraftFrom(toDateOnly(range.from))
-          setDraftTo(range.to ? toDateOnly(range.to) : '')
-        }}
-      />
-      <div className='border-t border-border p-3'>
+      <div className='p-3'>
         <div className='grid grid-cols-2 gap-4'>
-          <div className='space-y-2'>
-            <Label htmlFor='timesheet-custom-start' className='text-xs'>
-              Start
-            </Label>
-            <Input
-              id='timesheet-custom-start'
-              type='date'
-              value={draftFrom}
-              onChange={(event) => setDraftFrom(event.target.value)}
-              className='h-9 text-right [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100'
-              aria-invalid={inverted || tooLong}
-            />
-          </div>
-          <div className='space-y-2'>
-            <Label htmlFor='timesheet-custom-end' className='text-xs'>
-              End
-            </Label>
-            <Input
-              id='timesheet-custom-end'
-              type='date'
-              value={draftTo}
-              onChange={(event) => setDraftTo(event.target.value)}
-              className='h-9 text-right [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100'
-              aria-invalid={inverted || tooLong}
-            />
-          </div>
+          <DateField
+            id='timesheet-custom-start'
+            label='Start'
+            value={draftFrom}
+            invalid={inverted || tooLong}
+            onChange={setDraftFrom}
+          />
+          <DateField
+            id='timesheet-custom-end'
+            label='End'
+            value={draftTo}
+            invalid={inverted || tooLong}
+            onChange={setDraftTo}
+          />
         </div>
         <p className='mt-2 text-xs text-muted-foreground'>Up to 62 days</p>
         {inverted ? (
@@ -192,7 +219,12 @@ export function RangeNavigator({
               {formatRangeDate(start)} – {formatRangeDate(end)}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className='w-auto p-0' align='start'>
+          <PopoverContent
+            className={view === 'custom' ? 'w-[320px] p-0' : 'w-auto p-0'}
+            align='start'
+            onPointerDownOutside={view === 'custom' ? keepNestedPopoverOpen : undefined}
+            onFocusOutside={view === 'custom' ? keepNestedPopoverOpen : undefined}
+          >
             {view === 'custom' ? (
               <CustomRangePicker
                 key={`${start}:${end}:${open}`}
