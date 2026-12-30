@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   dayAfterMove,
   dayAfterViewChange,
+  dayInsideRange,
   inclusiveDayCount,
+  parseCustomRange,
   parseDayParam,
   parseTimesheetView,
   rangeContaining,
+  resolveTimesheetSelection,
   selectDayForRange,
+  shiftCustomRange,
   shiftRange,
 } from './date-range'
 
@@ -111,6 +115,7 @@ describe('query params', () => {
     expect(parseTimesheetView(null)).toBe('weekly')
     expect(parseTimesheetView('yearly')).toBe('weekly')
     expect(parseTimesheetView('biweekly')).toBe('biweekly')
+    expect(parseTimesheetView('custom')).toBe('custom')
     expect(parseDayParam(null, '2026-01-07')).toBe('2026-01-07')
     expect(parseDayParam('2026-02-31', '2026-01-07')).toBe('2026-01-07')
     expect(parseDayParam('2026-01-05', '2026-01-07')).toBe('2026-01-05')
@@ -119,5 +124,78 @@ describe('query params', () => {
   it('counts inclusive days', () => {
     expect(inclusiveDayCount('2026-01-01', '2026-01-07')).toBe(7)
     expect(inclusiveDayCount('2026-01-01', '2026-01-01')).toBe(1)
+  })
+})
+
+describe('custom range', () => {
+  it('accepts a valid inclusive span up to 62 days', () => {
+    expect(parseCustomRange('2026-03-03', '2026-03-20')).toEqual({
+      start: '2026-03-03',
+      end: '2026-03-20',
+    })
+    expect(parseCustomRange('2026-01-01', '2026-01-01')).toEqual({
+      start: '2026-01-01',
+      end: '2026-01-01',
+    })
+    expect(parseCustomRange('2026-01-01', '2026-03-03')).toEqual({
+      start: '2026-01-01',
+      end: '2026-03-03',
+    })
+  })
+
+  it('rejects missing, inverted, invalid, or longer-than-62-day spans', () => {
+    expect(parseCustomRange(null, '2026-03-20')).toBeNull()
+    expect(parseCustomRange('2026-03-03', null)).toBeNull()
+    expect(parseCustomRange('2026-03-20', '2026-03-03')).toBeNull()
+    expect(parseCustomRange('2026-02-31', '2026-03-03')).toBeNull()
+    expect(parseCustomRange('2026-01-01', '2026-03-04')).toBeNull()
+  })
+
+  it('shifts a custom range forward and back by its inclusive length', () => {
+    const range = { start: '2026-03-03', end: '2026-03-20' }
+    expect(shiftCustomRange(range, 1)).toEqual({
+      start: '2026-03-21',
+      end: '2026-04-07',
+    })
+    expect(shiftCustomRange(range, -1)).toEqual({
+      start: '2026-02-13',
+      end: '2026-03-02',
+    })
+  })
+
+  it('keeps the selected day inside the custom range', () => {
+    const range = { start: '2026-03-03', end: '2026-03-20' }
+    expect(dayInsideRange(range, '2026-03-10', '2026-03-15')).toBe('2026-03-10')
+    expect(dayInsideRange(range, '2026-03-21', '2026-03-15')).toBe('2026-03-15')
+    expect(dayInsideRange(range, '2026-03-01', '2026-04-01')).toBe('2026-03-03')
+  })
+
+  it('falls back to the current week when custom from/to are missing or invalid', () => {
+    expect(
+      resolveTimesheetSelection({
+        viewParam: 'custom',
+        dayParam: '2026-01-07',
+        fromParam: null,
+        toParam: null,
+        today: '2026-01-07',
+      })
+    ).toEqual({
+      view: 'custom',
+      day: '2026-01-07',
+      range: { start: '2026-01-05', end: '2026-01-11' },
+    })
+    expect(
+      resolveTimesheetSelection({
+        viewParam: 'custom',
+        dayParam: '2026-03-10',
+        fromParam: '2026-03-03',
+        toParam: '2026-03-20',
+        today: '2026-01-07',
+      })
+    ).toEqual({
+      view: 'custom',
+      day: '2026-03-10',
+      range: { start: '2026-03-03', end: '2026-03-20' },
+    })
   })
 })

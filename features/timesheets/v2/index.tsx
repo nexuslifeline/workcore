@@ -13,9 +13,13 @@ import { TimeLogForm } from '@/features/timesheets/components/time-log-form'
 import {
   dayAfterMove,
   dayAfterViewChange,
-  parseDayParam,
-  parseTimesheetView,
-  rangeContaining,
+  dayInsideRange,
+  isTimesheetPresetView,
+  parseCustomRange,
+  resolveTimesheetSelection,
+  selectDayForRange,
+  shiftCustomRange,
+  type DateRange,
   type TimesheetView,
 } from '@/features/timesheets/date-range'
 import { useTimesheetRange } from '@/hooks/use-timesheets'
@@ -29,9 +33,13 @@ export function TimesheetsV2() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const today = manilaDate(new Date())
-  const view = parseTimesheetView(searchParams.get('view'))
-  const day = parseDayParam(searchParams.get('day'), today)
-  const range = rangeContaining(day, view)
+  const { view, day, range } = resolveTimesheetSelection({
+    viewParam: searchParams.get('view'),
+    dayParam: searchParams.get('day'),
+    fromParam: searchParams.get('from'),
+    toParam: searchParams.get('to'),
+    today,
+  })
   const summary = useTimesheetRange(range.start, range.end)
   const [search, setSearch] = useState('')
   const [logOpen, setLogOpen] = useState(false)
@@ -39,11 +47,28 @@ export function TimesheetsV2() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
-  const setQuery = (nextView: TimesheetView, nextDay: string) => {
+  const setQuery = (nextView: TimesheetView, nextDay: string, nextRange?: DateRange) => {
     const params = new URLSearchParams(searchParams.toString())
     params.set('view', nextView)
     params.set('day', nextDay)
+    if (nextView === 'custom') {
+      const custom = nextRange ?? range
+      params.set('from', custom.start)
+      params.set('to', custom.end)
+    } else {
+      params.delete('from')
+      params.delete('to')
+    }
     router.replace(`${pathname}?${params.toString()}`)
+  }
+
+  const moveRange = (direction: -1 | 1) => {
+    if (view === 'custom') {
+      const nextRange = shiftCustomRange(range, direction)
+      setQuery('custom', selectDayForRange(nextRange, today), nextRange)
+      return
+    }
+    setQuery(view, dayAfterMove(day, view, direction, today))
   }
 
   const query = search.trim().toLowerCase()
@@ -80,16 +105,28 @@ export function TimesheetsV2() {
           </Button>
         }
       />
-      <div className='grid gap-4'>
+      <div className='grid min-w-0 gap-4'>
         <RangeNavigator
           view={view}
           day={day}
           start={range.start}
           end={range.end}
-          onViewChange={(nextView) => setQuery(nextView, dayAfterViewChange(day, nextView, today))}
-          onDayChange={(nextDay) => setQuery(view, nextDay)}
-          onPrevious={() => setQuery(view, dayAfterMove(day, view, -1, today))}
-          onNext={() => setQuery(view, dayAfterMove(day, view, 1, today))}
+          onViewChange={(nextView) => {
+            if (nextView === 'custom') {
+              setQuery('custom', dayInsideRange(range, day, today), range)
+              return
+            }
+            if (!isTimesheetPresetView(nextView)) return
+            setQuery(nextView, dayAfterViewChange(day, nextView, today))
+          }}
+          onDayChange={(nextDay) => setQuery(view, nextDay, view === 'custom' ? range : undefined)}
+          onCustomRangeChange={(from, to) => {
+            const nextRange = parseCustomRange(from, to)
+            if (!nextRange) return
+            setQuery('custom', dayInsideRange(nextRange, day, today), nextRange)
+          }}
+          onPrevious={() => moveRange(-1)}
+          onNext={() => moveRange(1)}
           layout={layout}
           onLayoutChange={setLayout}
         />
@@ -106,7 +143,7 @@ export function TimesheetsV2() {
                 end={range.end}
                 selectedDay={day}
                 loggedDates={summary.data.loggedDates}
-                onSelect={(nextDay) => setQuery(view, nextDay)}
+                onSelect={(nextDay) => setQuery(view, nextDay, view === 'custom' ? range : undefined)}
               />
             )}
             <Input
@@ -168,8 +205,8 @@ function TimesheetV2BodySkeleton({ showDayButtons }: { showDayButtons: boolean }
   return (
     <>
       {showDayButtons && (
-        <div className='rounded-xl border bg-card px-4 py-4'>
-          <div className='flex gap-1 overflow-hidden'>
+        <div className='min-w-0 overflow-hidden rounded-xl border bg-card px-4 py-4'>
+          <div className='flex min-w-0 gap-1 overflow-hidden'>
             {Array.from({ length: 7 }).map((_, index) => (
               <Skeleton key={index} className='h-8 w-8 shrink-0' />
             ))}
